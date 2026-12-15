@@ -2,7 +2,7 @@ package com.example.travelcompanion.integration.gmail;
 
 import com.example.travelcompanion.trip.Trip;
 import com.example.travelcompanion.trip.TripService;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
