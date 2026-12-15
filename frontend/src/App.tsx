@@ -4,8 +4,8 @@ type Trip = {
   id: string
   name: string
   primaryDestination: string
-  startDate?: string
-  endDate?: string
+  startDate: string
+  endDate: string
 }
 type Briefing = { content: string; status: string; briefingDate: string }
 
@@ -16,6 +16,8 @@ export default function App() {
   const [error, setError] = useState('')
   const [name, setName] = useState('San Francisco trip')
   const [destination, setDestination] = useState('San Francisco')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
   const [busy, setBusy] = useState(false)
 
   async function loadTrips() {
@@ -39,15 +41,25 @@ export default function App() {
   }, [selected])
 
   async function createTrip(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setError('')
+    e.preventDefault()
+    setError('')
+    if (endDate < startDate) {
+      setError('Trip end date must be on or after its start date.')
+      return
+    }
+    setBusy(true)
     try {
       const response = await fetch('/api/trips', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, primaryDestination: destination })
+        body: JSON.stringify({ name, primaryDestination: destination, startDate, endDate })
       })
-      if (!response.ok) throw new Error(await response.text())
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null)
+        throw new Error(payload?.error ?? payload?.detail ?? 'Could not create trip. Check the trip details and try again.')
+      }
       const trip: Trip = await response.json()
-      await loadTrips(); setSelected(trip.id)
+      await loadTrips()
+      setSelected(trip.id)
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create trip') }
     finally { setBusy(false) }
   }
@@ -75,12 +87,12 @@ export default function App() {
       <div>
         <p className="eyebrow">UPCOMING TRIP</p>
         <h2>{trip?.primaryDestination ?? 'Your next adventure'}</h2>
-        <p className="muted">{trip ? `${trip.name} · ${trip.startDate ?? 'Dates'}${trip.endDate ? ` – ${trip.endDate}` : ''}` : 'Create your first trip to get started.'}</p>
+        <p className="muted">{trip ? `${trip.name} · ${trip.startDate} – ${trip.endDate}` : 'Create your first trip to get started.'}</p>
       </div>
       <div className="hero-icon">⌁</div>
     </section>
 
-    {error && <div className="error">{error}</div>}
+    {error && <div className="error" role="alert">{error}</div>}
 
     <section className="stats">
       <article className="stat"><span>Trips</span><strong>{trips.length}</strong></article>
@@ -92,11 +104,13 @@ export default function App() {
     <div className="columns">
       <section className="panel">
         <div className="panel-heading"><div><p className="eyebrow">YOUR TRIPS</p><h3>Trip workspace</h3></div></div>
-        {trips.length > 0 && <select value={selected} onChange={e => setSelected(e.target.value)}>{trips.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
+        {trips.length > 0 && <select value={selected} onChange={e => setSelected(e.target.value)} aria-label="Select a trip">{trips.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
         <form onSubmit={createTrip} className="create-form">
           <h4>Create a trip</h4>
           <label>Trip name<input value={name} onChange={e => setName(e.target.value)} required /></label>
           <label>Primary destination<input value={destination} onChange={e => setDestination(e.target.value)} required /></label>
+          <label>Start date<input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} required /></label>
+          <label>End date<input type="date" value={endDate} min={startDate || undefined} onChange={e => setEndDate(e.target.value)} required /></label>
           <button disabled={busy}>Create trip</button>
         </form>
       </section>
