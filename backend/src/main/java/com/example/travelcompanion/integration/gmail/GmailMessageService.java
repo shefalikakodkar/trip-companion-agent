@@ -19,10 +19,10 @@ public class GmailMessageService {
     private final TripService trips;
     private final RestClient restClient;
 
-    public GmailMessageService(GmailOAuthService oauth, TripService trips, RestClient.Builder builder) {
+    public GmailMessageService(GmailOAuthService oauth, TripService trips) {
         this.oauth = oauth;
         this.trips = trips;
-        this.restClient = builder.build();
+        this.restClient = RestClient.builder().build();
     }
 
     public List<GmailMessageSummary> findTravelMessages(java.util.UUID tripId) {
