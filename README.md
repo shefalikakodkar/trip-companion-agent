@@ -3,14 +3,14 @@
 A local-first Java travel companion prototype. This is the application foundation, not yet connected to real Gmail, weather, maps, flight-status, or LLM credentials.
 
 ## Stack
-- Java 21
+- Java 25
 - Spring Boot 4.2.0, Maven
 - PostgreSQL
 - React + TypeScript + Vite
 - Executable Spring Boot JAR
 
 ## Prerequisites
-- JDK 21+
+- JDK 25+
 - Docker Desktop (for PostgreSQL)
 - Node.js 20+
 - Maven 3.6.3+ (or add the Maven Wrapper)
@@ -30,7 +30,7 @@ A local-first Java travel companion prototype. This is the application foundatio
    mvn spring-boot:run
    ```
 
-   Backend: http://localhost:8080
+   Backend: http://localhost:8080  
    Health: http://localhost:8080/actuator/health
 
 3. In another terminal, start the UI:
@@ -57,12 +57,15 @@ For the first iteration, run the UI with Vite. Later we will add a frontend buil
 
 ## Current endpoints
 - `GET /api/trips`
-- `POST /api/trips`
+- `POST /api/trips` (requires trip name and destination; start and end dates are optional)
+- `GET /api/trips/{tripId}`
 - `GET /api/trips/{tripId}/reservations`
 - `POST /api/trips/{tripId}/reservations`
 - `GET /api/trips/{tripId}/briefings/latest`
 - `POST /api/trips/{tripId}/briefings/generate` (currently a clearly-labelled placeholder briefing)
 - `GET /actuator/health`
+
+Trip dates use ISO `YYYY-MM-DD` values and are stored as nullable PostgreSQL `DATE` columns. Either date may be supplied independently. When both dates are present, the API rejects an end date earlier than the start date.
 
 ## What is intentionally not implemented yet
 1. Gmail OAuth and Gmail history/watch ingestion.

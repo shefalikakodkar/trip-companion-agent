@@ -19,6 +19,7 @@ public class Trip {
     private String primaryDestination;
 
     private LocalDate startDate;
+
     private LocalDate endDate;
 
     @Column(nullable = false)
