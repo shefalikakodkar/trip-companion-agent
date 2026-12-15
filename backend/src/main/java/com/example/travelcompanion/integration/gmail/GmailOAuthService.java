@@ -1,13 +1,10 @@
 package com.example.travelcompanion.integration.gmail;
 
-import com.example.travelcompanion.trip.TripNotFoundException;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
@@ -17,7 +14,6 @@ import java.net.URI;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Map;
-import java.util.UUID;
 
 @Service
 public class GmailOAuthService {
@@ -26,7 +22,6 @@ public class GmailOAuthService {
     private final GmailConnectionRepository connections;
     private final GmailTokenCipher cipher;
     private final RestClient restClient;
-    private final ObjectMapper objectMapper;
     private final String clientId;
     private final String clientSecret;
     private final String redirectUri;
@@ -34,7 +29,7 @@ public class GmailOAuthService {
     private final SecureRandom secureRandom = new SecureRandom();
 
     public GmailOAuthService(GmailConnectionRepository connections, GmailTokenCipher cipher,
-                             RestClient.Builder restClientBuilder, ObjectMapper objectMapper,
+                             RestClient.Builder restClientBuilder,
                              @Value("${app.gmail.client-id:}") String clientId,
                              @Value("${app.gmail.client-secret:}") String clientSecret,
                              @Value("${app.gmail.redirect-uri:http://localhost:8080/api/integrations/gmail/callback}") String redirectUri,
@@ -42,7 +37,6 @@ public class GmailOAuthService {
         this.connections = connections;
         this.cipher = cipher;
         this.restClient = restClientBuilder.build();
-        this.objectMapper = objectMapper;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.redirectUri = redirectUri;
@@ -80,7 +74,6 @@ public class GmailOAuthService {
                 .build().encode().toUri();
     }
 
-    @Transactional
     public void completeAuthorization(String code, String state, HttpSession session) {
         Object expectedState = session.getAttribute(STATE_SESSION_KEY);
         session.removeAttribute(STATE_SESSION_KEY);
