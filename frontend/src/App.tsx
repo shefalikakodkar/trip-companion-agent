@@ -50,7 +50,11 @@ export default function App() {
       .then(r => r.ok ? r.json() : { connected: false })
       .then((data: GmailStatus) => setGmailStatus(data))
       .catch(() => setGmailStatus({ connected: false }))
-    if (new URLSearchParams(window.location.search).get('gmail') === 'connected') {
+    const gmailResult = new URLSearchParams(window.location.search).get('gmail')
+    if (gmailResult === 'connected') {
+      window.history.replaceState({}, document.title, window.location.pathname)
+    } else if (gmailResult === 'error') {
+      setGmailError('Google authorization was cancelled or could not be completed. Try connecting Gmail again.')
       window.history.replaceState({}, document.title, window.location.pathname)
     }
   }, [])
