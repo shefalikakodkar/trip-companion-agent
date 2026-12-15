@@ -16,6 +16,14 @@ spring:
       hibernate:
         format_sql: true
 
+app:
+  gmail:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8080/api/integrations/gmail/callback}
+    frontend-url: ${FRONTEND_URL:http://localhost:5173/}
+    token-encryption-key: ${GMAIL_TOKEN_ENCRYPTION_KEY:}
+
 management:
   endpoints:
     web:
