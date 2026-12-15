@@ -29,14 +29,13 @@ public class GmailOAuthService {
     private final SecureRandom secureRandom = new SecureRandom();
 
     public GmailOAuthService(GmailConnectionRepository connections, GmailTokenCipher cipher,
-                             RestClient.Builder restClientBuilder,
-                             @Value("${app.gmail.client-id:}") String clientId,
+                                                          @Value("${app.gmail.client-id:}") String clientId,
                              @Value("${app.gmail.client-secret:}") String clientSecret,
                              @Value("${app.gmail.redirect-uri:http://localhost:8080/api/integrations/gmail/callback}") String redirectUri,
                              @Value("${app.gmail.frontend-url:http://localhost:5173/}") String frontendUrl) {
         this.connections = connections;
         this.cipher = cipher;
-        this.restClient = restClientBuilder.build();
+        this.restClient = RestClient.builder().build();
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.redirectUri = redirectUri;
