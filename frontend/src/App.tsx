@@ -1,0 +1,122 @@
+import { useEffect, useState } from 'react'
+
+type Trip = {
+  id: string
+  name: string
+  primaryDestination: string
+  startDate?: string
+  endDate?: string
+}
+type Briefing = { content: string; status: string; briefingDate: string }
+
+export default function App() {
+  const [trips, setTrips] = useState<Trip[]>([])
+  const [selected, setSelected] = useState('')
+  const [briefing, setBriefing] = useState<Briefing | null>(null)
+  const [error, setError] = useState('')
+  const [name, setName] = useState('San Francisco trip')
+  const [destination, setDestination] = useState('San Francisco')
+  const [busy, setBusy] = useState(false)
+
+  async function loadTrips() {
+    try {
+      const response = await fetch('/api/trips')
+      if (!response.ok) throw new Error('Backend did not respond. Is Spring Boot running?')
+      const data: Trip[] = await response.json()
+      setTrips(data)
+      if (!selected && data.length) setSelected(data[0].id)
+      setError('')
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load trips') }
+  }
+
+  useEffect(() => { void loadTrips() }, [])
+  useEffect(() => {
+    if (!selected) { setBriefing(null); return }
+    fetch(`/api/trips/${selected}/briefings/latest`)
+      .then(r => r.ok ? r.json() : null)
+      .then((data: Briefing | null) => setBriefing(data))
+      .catch(() => setBriefing(null))
+  }, [selected])
+
+  async function createTrip(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError('')
+    try {
+      const response = await fetch('/api/trips', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, primaryDestination: destination })
+      })
+      if (!response.ok) throw new Error(await response.text())
+      const trip: Trip = await response.json()
+      await loadTrips(); setSelected(trip.id)
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not create trip') }
+    finally { setBusy(false) }
+  }
+
+  async function generateBriefing() {
+    if (!selected) return
+    setBusy(true)
+    try {
+      const response = await fetch(`/api/trips/${selected}/briefings/generate`, { method: 'POST' })
+      if (!response.ok) throw new Error('Could not generate briefing')
+      setBriefing(await response.json())
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not generate briefing') }
+    finally { setBusy(false) }
+  }
+
+  const trip = trips.find(t => t.id === selected)
+
+  return <main className="shell">
+    <header className="topbar">
+      <div className="brand"><div className="logo">✈</div><div><h1>Travel Companion</h1><p>Your household travel assistant</p></div></div>
+      <span className="local-pill"><i /> Local prototype</span>
+    </header>
+
+    <section className="hero">
+      <div>
+        <p className="eyebrow">UPCOMING TRIP</p>
+        <h2>{trip?.primaryDestination ?? 'Your next adventure'}</h2>
+        <p className="muted">{trip ? `${trip.name} · ${trip.startDate ?? 'Dates'}${trip.endDate ? ` – ${trip.endDate}` : ''}` : 'Create your first trip to get started.'}</p>
+      </div>
+      <div className="hero-icon">⌁</div>
+    </section>
+
+    {error && <div className="error">{error}</div>}
+
+    <section className="stats">
+      <article className="stat"><span>Trips</span><strong>{trips.length}</strong></article>
+      <article className="stat"><span>Reservations</span><strong>—</strong><small>Next milestone</small></article>
+      <article className="stat"><span>Travelers connected</span><strong>0 / 2</strong><small>Gmail setup pending</small></article>
+      <article className="stat"><span>Trip alerts</span><strong>—</strong><small>Monitoring not enabled</small></article>
+    </section>
+
+    <div className="columns">
+      <section className="panel">
+        <div className="panel-heading"><div><p className="eyebrow">YOUR TRIPS</p><h3>Trip workspace</h3></div></div>
+        {trips.length > 0 && <select value={selected} onChange={e => setSelected(e.target.value)}>{trips.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
+        <form onSubmit={createTrip} className="create-form">
+          <h4>Create a trip</h4>
+          <label>Trip name<input value={name} onChange={e => setName(e.target.value)} required /></label>
+          <label>Primary destination<input value={destination} onChange={e => setDestination(e.target.value)} required /></label>
+          <button disabled={busy}>Create trip</button>
+        </form>
+      </section>
+
+      <section className="panel">
+        <div className="panel-heading"><div><p className="eyebrow">YOUR ASSISTANT</p><h3>Daily briefing</h3></div><span className="tag">Prototype</span></div>
+        {briefing ? <pre className="briefing">{briefing.content}</pre> : <div className="empty"><div className="empty-icon">☼</div><h4>Your daily plan will appear here</h4><p>Once reservations and live data are connected, the agent will summarize what's next, weather, travel time, and reminders.</p></div>}
+        <button className="secondary" disabled={!selected || busy} onClick={generateBriefing}>Generate sample briefing</button>
+      </section>
+    </div>
+
+    <section className="panel integrations">
+      <div className="panel-heading"><div><p className="eyebrow">INTEGRATIONS</p><h3>Connect your travel data</h3></div></div>
+      <div className="integration-grid">
+        <div className="integration"><b>✉</b><div><strong>Gmail</strong><p>Two separately authorized mailboxes</p></div><span className="pending">Not connected</span></div>
+        <div className="integration"><b>☁</b><div><strong>Weather</strong><p>Forecasts for each destination</p></div><span className="pending">Not connected</span></div>
+        <div className="integration"><b>⌖</b><div><strong>Maps & Places</strong><p>Routes and nearby recommendations</p></div><span className="pending">Not connected</span></div>
+        <div className="integration"><b>✈</b><div><strong>Flight status</strong><p>Schedule and disruption updates</p></div><span className="pending">Not connected</span></div>
+      </div>
+    </section>
+    <footer>Travel Companion · Built for your household · Local data stays on this machine for now</footer>
+  </main>
+}
