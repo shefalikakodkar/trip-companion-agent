@@ -8,6 +8,8 @@ type Trip = {
   endDate: string | null
 }
 type Briefing = { content: string; status: string; briefingDate: string }
+type GmailStatus = { connected: boolean; emailAddress?: string }
+type GmailMessage = { id: string; subject: string; sender: string; receivedAt: string | null; snippet: string }
 
 function formatTripDates(trip: Trip): string {
   if (trip.startDate && trip.endDate) return `${trip.startDate} – ${trip.endDate}`
@@ -26,6 +28,10 @@ export default function App() {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [busy, setBusy] = useState(false)
+  const [gmailStatus, setGmailStatus] = useState<GmailStatus>({ connected: false })
+  const [gmailMessages, setGmailMessages] = useState<GmailMessage[]>([])
+  const [gmailBusy, setGmailBusy] = useState(false)
+  const [gmailError, setGmailError] = useState('')
 
   async function loadTrips() {
     try {
@@ -38,7 +44,16 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load trips') }
   }
 
-  useEffect(() => { void loadTrips() }, [])
+  useEffect(() => {
+    void loadTrips()
+    fetch('/api/integrations/gmail/status')
+      .then(r => r.ok ? r.json() : { connected: false })
+      .then((data: GmailStatus) => setGmailStatus(data))
+      .catch(() => setGmailStatus({ connected: false }))
+    if (new URLSearchParams(window.location.search).get('gmail') === 'connected') {
+      window.history.replaceState({}, document.title, window.location.pathname)
+    }
+  }, [])
   useEffect(() => {
     if (!selected) { setBriefing(null); return }
     fetch(`/api/trips/${selected}/briefings/latest`)
@@ -74,6 +89,36 @@ export default function App() {
       setSelected(trip.id)
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create trip') }
     finally { setBusy(false) }
+  }
+
+  async function connectGmail() {
+    setGmailError('')
+    try {
+      const response = await fetch('/api/integrations/gmail/authorize')
+      const payload = await response.json()
+      if (!response.ok || !payload.authorizationUrl) {
+        throw new Error(payload.error ?? 'Could not start Google authorization. Check the backend OAuth configuration.')
+      }
+      window.location.assign(payload.authorizationUrl)
+    } catch (e) {
+      setGmailError(e instanceof Error ? e.message : 'Could not connect Gmail')
+    }
+  }
+
+  async function findTripEmails() {
+    if (!selected) return
+    setGmailBusy(true)
+    setGmailError('')
+    try {
+      const response = await fetch(`/api/integrations/gmail/messages?tripId=${encodeURIComponent(selected)}`)
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.error ?? 'Could not search Gmail messages')
+      setGmailMessages(payload as GmailMessage[])
+    } catch (e) {
+      setGmailError(e instanceof Error ? e.message : 'Could not search Gmail messages')
+    } finally {
+      setGmailBusy(false)
+    }
   }
 
   async function generateBriefing() {
@@ -137,7 +182,25 @@ export default function App() {
     <section className="panel integrations">
       <div className="panel-heading"><div><p className="eyebrow">INTEGRATIONS</p><h3>Connect your travel data</h3></div></div>
       <div className="integration-grid">
-        <div className="integration"><b>✉</b><div><strong>Gmail</strong><p>Two separately authorized mailboxes</p></div><span className="pending">Not connected</span></div>
+        <div className="integration">
+          <b>✉</b>
+          <div><strong>Gmail</strong><p>{gmailStatus.connected ? gmailStatus.emailAddress : 'Read-only access to reservation emails'}</p></div>
+          <span className={gmailStatus.connected ? 'connected' : 'pending'}>{gmailStatus.connected ? 'Connected' : 'Not connected'}</span>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+          {!gmailStatus.connected
+            ? <button onClick={connectGmail}>Connect Gmail</button>
+            : <button className="secondary" onClick={findTripEmails} disabled={!selected || gmailBusy}>{gmailBusy ? 'Searching Gmail…' : 'Find trip emails'}</button>}
+        </div>
+        {gmailError && <div className="error" role="alert" style={{ marginTop: 12 }}>{gmailError}</div>}
+        {gmailMessages.length > 0 && <div style={{ marginTop: 18 }}>
+          <h4>Travel-related emails ({gmailMessages.length})</h4>
+          {gmailMessages.map(message => <article key={message.id} style={{ padding: '12px 0', borderTop: '1px solid #e5e7eb' }}>
+            <strong>{message.subject || '(No subject)'}</strong>
+            <p style={{ margin: '4px 0', fontSize: 13 }}>{message.sender}{message.receivedAt ? ` · ${new Date(message.receivedAt).toLocaleString()}` : ''}</p>
+            <p style={{ margin: 0, fontSize: 13, opacity: 0.75 }}>{message.snippet}</p>
+          </article>)}
+        </div>}
         <div className="integration"><b>☁</b><div><strong>Weather</strong><p>Forecasts for each destination</p></div><span className="pending">Not connected</span></div>
         <div className="integration"><b>⌖</b><div><strong>Maps & Places</strong><p>Routes and nearby recommendations</p></div><span className="pending">Not connected</span></div>
         <div className="integration"><b>✈</b><div><strong>Flight status</strong><p>Schedule and disruption updates</p></div><span className="pending">Not connected</span></div>
