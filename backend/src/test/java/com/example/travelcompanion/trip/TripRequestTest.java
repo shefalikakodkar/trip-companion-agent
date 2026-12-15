@@ -7,10 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TripRequestTest {
     @Test
-    void acceptsEndDateOnOrAfterStartDate() {
-        TripRequest request = new TripRequest(
-                "San Francisco trip",
-                "San Francisco",
+    void acceptsValidDateRange() {
+        TripRequest request = request(
                 LocalDate.of(2027, 5, 10),
                 LocalDate.of(2027, 5, 15));
 
@@ -19,9 +17,7 @@ class TripRequestTest {
 
     @Test
     void acceptsSameDayTrip() {
-        TripRequest request = new TripRequest(
-                "Day trip",
-                "San Francisco",
+        TripRequest request = request(
                 LocalDate.of(2027, 5, 10),
                 LocalDate.of(2027, 5, 10));
 
@@ -29,24 +25,36 @@ class TripRequestTest {
     }
 
     @Test
-    void rejectsEndDateBeforeStartDate() {
-        TripRequest request = new TripRequest(
-                "Invalid trip",
-                "San Francisco",
+    void acceptsTripWithoutDates() {
+        TripRequest request = request(null, null);
+
+        assertTrue(request.isDateRangeValid());
+    }
+
+    @Test
+    void acceptsTripWithOnlyStartDate() {
+        TripRequest request = request(LocalDate.of(2027, 5, 10), null);
+
+        assertTrue(request.isDateRangeValid());
+    }
+
+    @Test
+    void acceptsTripWithOnlyEndDate() {
+        TripRequest request = request(null, LocalDate.of(2027, 5, 15));
+
+        assertTrue(request.isDateRangeValid());
+    }
+
+    @Test
+    void rejectsEndDateBeforeStartDateWhenBothArePresent() {
+        TripRequest request = request(
                 LocalDate.of(2027, 5, 15),
                 LocalDate.of(2027, 5, 10));
 
         assertFalse(request.isDateRangeValid());
     }
 
-    @Test
-    void dateRangeCheckDoesNotMaskNotNullValidation() {
-        TripRequest request = new TripRequest(
-                "Missing dates",
-                "San Francisco",
-                null,
-                null);
-
-        assertTrue(request.isDateRangeValid());
+    private TripRequest request(LocalDate startDate, LocalDate endDate) {
+        return new TripRequest("San Francisco trip", "San Francisco", startDate, endDate);
     }
 }

@@ -4,10 +4,17 @@ type Trip = {
   id: string
   name: string
   primaryDestination: string
-  startDate: string
-  endDate: string
+  startDate: string | null
+  endDate: string | null
 }
 type Briefing = { content: string; status: string; briefingDate: string }
+
+function formatTripDates(trip: Trip): string {
+  if (trip.startDate && trip.endDate) return `${trip.startDate} – ${trip.endDate}`
+  if (trip.startDate) return `From ${trip.startDate}`
+  if (trip.endDate) return `Until ${trip.endDate}`
+  return 'Dates not set'
+}
 
 export default function App() {
   const [trips, setTrips] = useState<Trip[]>([])
@@ -43,7 +50,7 @@ export default function App() {
   async function createTrip(e: React.FormEvent) {
     e.preventDefault()
     setError('')
-    if (endDate < startDate) {
+    if (startDate && endDate && endDate < startDate) {
       setError('Trip end date must be on or after its start date.')
       return
     }
@@ -51,7 +58,12 @@ export default function App() {
     try {
       const response = await fetch('/api/trips', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, primaryDestination: destination, startDate, endDate })
+        body: JSON.stringify({
+          name,
+          primaryDestination: destination,
+          startDate: startDate || null,
+          endDate: endDate || null
+        })
       })
       if (!response.ok) {
         const payload = await response.json().catch(() => null)
@@ -87,7 +99,7 @@ export default function App() {
       <div>
         <p className="eyebrow">UPCOMING TRIP</p>
         <h2>{trip?.primaryDestination ?? 'Your next adventure'}</h2>
-        <p className="muted">{trip ? `${trip.name} · ${trip.startDate} – ${trip.endDate}` : 'Create your first trip to get started.'}</p>
+        <p className="muted">{trip ? `${trip.name} · ${formatTripDates(trip)}` : 'Create your first trip to get started.'}</p>
       </div>
       <div className="hero-icon">⌁</div>
     </section>
@@ -109,8 +121,8 @@ export default function App() {
           <h4>Create a trip</h4>
           <label>Trip name<input value={name} onChange={e => setName(e.target.value)} required /></label>
           <label>Primary destination<input value={destination} onChange={e => setDestination(e.target.value)} required /></label>
-          <label>Start date<input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} required /></label>
-          <label>End date<input type="date" value={endDate} min={startDate || undefined} onChange={e => setEndDate(e.target.value)} required /></label>
+          <label>Start date<input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
+          <label>End date<input type="date" value={endDate} min={startDate || undefined} onChange={e => setEndDate(e.target.value)} /></label>
           <button disabled={busy}>Create trip</button>
         </form>
       </section>

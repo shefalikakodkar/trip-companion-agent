@@ -57,7 +57,7 @@ For the first iteration, run the UI with Vite. Later we will add a frontend buil
 
 ## Current endpoints
 - `GET /api/trips`
-- `POST /api/trips` (requires trip name, destination, start date, and end date)
+- `POST /api/trips` (requires trip name and destination; start and end dates are optional)
 - `GET /api/trips/{tripId}`
 - `GET /api/trips/{tripId}/reservations`
 - `POST /api/trips/{tripId}/reservations`
@@ -65,7 +65,7 @@ For the first iteration, run the UI with Vite. Later we will add a frontend buil
 - `POST /api/trips/{tripId}/briefings/generate` (currently a clearly-labelled placeholder briefing)
 - `GET /actuator/health`
 
-Trip dates use ISO `YYYY-MM-DD` values and are stored as PostgreSQL `DATE` columns. The API rejects missing dates and an end date earlier than the start date.
+Trip dates use ISO `YYYY-MM-DD` values and are stored as nullable PostgreSQL `DATE` columns. Either date may be supplied independently. When both dates are present, the API rejects an end date earlier than the start date.
 
 ## What is intentionally not implemented yet
 1. Gmail OAuth and Gmail history/watch ingestion.
