@@ -67,8 +67,31 @@ For the first iteration, run the UI with Vite. Later we will add a frontend buil
 
 Trip dates use ISO `YYYY-MM-DD` values and are stored as nullable PostgreSQL `DATE` columns. Either date may be supplied independently. When both dates are present, the API rejects an end date earlier than the start date.
 
+## Gmail OAuth prototype
+
+The Gmail connector uses Google's OAuth 2.0 web-server flow and requests only the read-only scope:
+`https://www.googleapis.com/auth/gmail.readonly`.
+
+Configure these environment variables for the backend (never commit real values):
+
+- `GOOGLE_CLIENT_ID`: OAuth Web application client ID.
+- `GOOGLE_CLIENT_SECRET`: OAuth Web application client secret.
+- `GOOGLE_REDIRECT_URI`: must exactly match the redirect URI configured in Google Cloud; default is `http://localhost:8080/api/integrations/gmail/callback`.
+- `GMAIL_TOKEN_ENCRYPTION_KEY`: Base64-encoded 32-byte key used to encrypt the refresh token at rest. Generate one with `openssl rand -base64 32`.
+- `FRONTEND_URL`: frontend callback destination; defaults to `http://localhost:5173/`.
+
+The backend stores the encrypted refresh token in PostgreSQL. The access token is refreshed server-side and is never sent to the browser. The initial UI milestone can connect one Gmail mailbox and search for destination-related travel emails for the selected trip.
+
+Google Cloud setup:
+1. Enable Gmail API.
+2. Configure the OAuth consent screen and add your own Google account as a test user while the app is in testing.
+3. Create an OAuth client of type Web application.
+4. Add the exact redirect URI above.
+
+Start the backend with the environment variables set in the same terminal session. Do not paste client secrets or encryption keys into GitHub or chat.
+
 ## What is intentionally not implemented yet
-1. Gmail OAuth and Gmail history/watch ingestion.
+1. Gmail message-body parsing, reservation extraction, deduplication, and trip-date reconciliation; Gmail history/watch ingestion.
 2. OpenAI Responses API agent loop and tool registry.
 3. Real weather, Maps/Places/Routes, and flight-status clients.
 4. User authentication, per-mailbox authorization, encrypted token storage.
