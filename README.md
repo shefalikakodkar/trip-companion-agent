@@ -1,6 +1,6 @@
 # Travel Companion
 
-A local-first Java travel companion prototype. This is the application foundation, not yet connected to real Gmail, weather, maps, flight-status, or LLM credentials.
+A local-first Java travel companion prototype. The first Gmail OAuth and travel-email discovery flow is implemented; reservation extraction, live flight status, weather, maps, and LLM integrations are still in progress.
 
 ## Stack
 - Java 25
@@ -61,6 +61,10 @@ For the first iteration, run the UI with Vite. Later we will add a frontend buil
 - `GET /api/trips/{tripId}`
 - `GET /api/trips/{tripId}/reservations`
 - `POST /api/trips/{tripId}/reservations`
+- `GET /api/integrations/gmail/status`
+- `GET /api/integrations/gmail/authorize`
+- `GET /api/integrations/gmail/callback`
+- `GET /api/integrations/gmail/messages?tripId={tripId}` (up to 50 destination-matching travel emails; metadata/snippets only)
 - `GET /api/trips/{tripId}/briefings/latest`
 - `POST /api/trips/{tripId}/briefings/generate` (currently a clearly-labelled placeholder briefing)
 - `GET /actuator/health`
