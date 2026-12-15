@@ -94,10 +94,10 @@ Start the backend with the environment variables set in the same terminal sessio
 1. Gmail message-body parsing, reservation extraction, deduplication, and trip-date reconciliation; Gmail history/watch ingestion.
 2. OpenAI Responses API agent loop and tool registry.
 3. Real weather, Maps/Places/Routes, and flight-status clients.
-4. User authentication, per-mailbox authorization, encrypted token storage.
+4. User authentication and per-mailbox authorization for multiple travelers.
 5. Durable scheduler, push notifications, and cloud deployment.
 
 We will implement these incrementally and test each integration. Do not put OAuth tokens or API keys in source control. Use environment variables or a local secrets manager.
 
 ## Suggested next milestone
-Create the first trip, then implement Gmail OAuth for one mailbox in read-only mode. Add the second traveler only after the first authorization and ingestion flow works.
+Next: parse the retrieved message bodies into candidate flight/hotel reservations, validate dates and destinations against the selected trip, deduplicate updates/cancellations, persist reservations, and include verified data in the briefing.
