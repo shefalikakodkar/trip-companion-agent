@@ -1,5 +1,6 @@
 package com.example.travelcompanion.security;
 
+import com.example.travelcompanion.integration.email.EmailIntegrationProperties;
 import com.example.travelcompanion.user.AppUserService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,7 +14,13 @@ import java.io.IOException;
 @Component
 public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
     private final AppUserService users;
-    public GoogleLoginSuccessHandler(AppUserService users) { this.users = users; }
+    private final String frontendUrl;
+
+    public GoogleLoginSuccessHandler(AppUserService users, EmailIntegrationProperties properties) {
+        this.users = users;
+        String configured = properties.getFrontendUrl();
+        this.frontendUrl = configured.endsWith("/") ? configured : configured + "/";
+    }
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
@@ -23,6 +30,6 @@ public class GoogleLoginSuccessHandler implements AuthenticationSuccessHandler {
             return;
         }
         users.upsertFromGoogle(principal);
-        response.sendRedirect("/");
+        response.sendRedirect(frontendUrl);
     }
 }
