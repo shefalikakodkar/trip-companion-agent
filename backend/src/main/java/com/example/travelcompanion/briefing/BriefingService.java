@@ -18,14 +18,16 @@ public class BriefingService {
         this.briefings = briefings; this.trips = trips; this.reservations = reservations;
     }
 
-    public Briefing latest(UUID tripId) {
-        trips.findById(tripId);
-        return briefings.findFirstByTripIdOrderByGeneratedAtDesc(tripId).orElse(null);
+    @Transactional(readOnly = true)
+    public BriefingResponse latest(UUID tripId) {
+        trips.requireOwnedTrip(tripId);
+        return briefings.findFirstByTripIdOrderByGeneratedAtDesc(tripId)
+                .map(BriefingResponse::from).orElse(null);
     }
 
     @Transactional
-    public Briefing generatePlaceholder(UUID tripId, LocalDate date) {
-        var trip = trips.findById(tripId);
+    public BriefingResponse generatePlaceholder(UUID tripId, LocalDate date) {
+        var trip = trips.requireOwnedTrip(tripId);
         var items = reservations.findForTrip(tripId);
         StringBuilder text = new StringBuilder("This is a prototype briefing. Live weather, route, and flight data are not connected yet.\n\n");
         text.append("Trip: ").append(trip.getName()).append("\n");
@@ -33,8 +35,9 @@ public class BriefingService {
         text.append("Date: ").append(date).append("\n\n");
         text.append("Reservations currently on file:\n");
         if (items.isEmpty()) text.append("- No reservations have been imported yet.\n");
-        items.forEach(r -> text.append("- ").append(r.getReservationType()).append(": ")
-                .append(r.getTitle()).append(" — ").append(r.getStartsAt()).append("\n"));
-        return briefings.save(new Briefing(trip, date, text.toString(), "PLACEHOLDER"));
+        items.forEach(r -> text.append("- ").append(r.reservationType()).append(": ")
+                .append(r.title()).append(" — ").append(r.startsAt()).append("\n"));
+        Briefing saved = briefings.save(new Briefing(trip, date, text.toString(), "PLACEHOLDER"));
+        return BriefingResponse.from(saved);
     }
 }
