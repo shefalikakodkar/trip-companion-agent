@@ -37,10 +37,10 @@ public class TravelIntegrationMcpTools {
     }
 
     @McpTool(name = "search_travel_emails", description = "Search the authenticated user's connected email accounts for travel-related messages.")
-    public String searchTravelEmails(@McpToolParam(description = "A focused email search query") String query) {
+    public String searchTravelEmails(@McpToolParam(description = "Destination to search for in travel-related emails") String destination) {
         var capability = emailSearch.getIfAvailable();
         return capability == null ? unavailable("Email search")
-                : capability.search(currentUser.requireCurrentUser().getId(), query);
+                : capability.search(currentUser.requireCurrentUser().getId(), destination);
     }
 
     @McpTool(name = "get_flight_status", description = "Retrieve current status for a flight number and departure date.")
