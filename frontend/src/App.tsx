@@ -8,6 +8,8 @@ type Trip = {
   endDate: string | null
 }
 type Briefing = { content: string; status: string; briefingDate: string }
+type EmailStatus = { connected: boolean; emailAddress?: string }
+type EmailMessage = { providerMessageId: string; subject: string; sender: string; receivedAt: string | null; snippet: string }
 
 function formatTripDates(trip: Trip): string {
   if (trip.startDate && trip.endDate) return `${trip.startDate} – ${trip.endDate}`
@@ -26,6 +28,10 @@ export default function App() {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [busy, setBusy] = useState(false)
+  const [emailStatus, setEmailStatus] = useState<EmailStatus>({ connected: false })
+  const [emailMessages, setEmailMessages] = useState<EmailMessage[]>([])
+  const [emailBusy, setEmailBusy] = useState(false)
+  const [emailError, setEmailError] = useState('')
 
   async function loadTrips() {
     try {
@@ -38,7 +44,20 @@ export default function App() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load trips') }
   }
 
-  useEffect(() => { void loadTrips() }, [])
+  useEffect(() => {
+    void loadTrips()
+    fetch('/api/integrations/email/status')
+      .then(r => r.ok ? r.json() : { connected: false })
+      .then((data: EmailStatus) => setEmailStatus(data))
+      .catch(() => setEmailStatus({ connected: false }))
+    const emailResult = new URLSearchParams(window.location.search).get('email')
+    if (emailResult === 'connected') {
+      window.history.replaceState({}, document.title, window.location.pathname)
+    } else if (emailResult === 'error') {
+      setEmailError('Google authorization was cancelled or could not be completed. Try connecting Gmail again.')
+      window.history.replaceState({}, document.title, window.location.pathname)
+    }
+  }, [])
   useEffect(() => {
     if (!selected) { setBriefing(null); return }
     fetch(`/api/trips/${selected}/briefings/latest`)
@@ -76,6 +95,36 @@ export default function App() {
     finally { setBusy(false) }
   }
 
+  async function connectEmail() {
+    setEmailError('')
+    try {
+      const response = await fetch('/api/integrations/email/google/authorize')
+      const payload = await response.json()
+      if (!response.ok || !payload.authorizationUrl) {
+        throw new Error(payload.error ?? 'Could not start Google authorization. Check the backend OAuth configuration.')
+      }
+      window.location.assign(payload.authorizationUrl)
+    } catch (e) {
+      setEmailError(e instanceof Error ? e.message : 'Could not connect email account')
+    }
+  }
+
+  async function findTripEmails() {
+    if (!selected) return
+    setEmailBusy(true)
+    setEmailError('')
+    try {
+      const response = await fetch(`/api/integrations/email/messages?tripId=${encodeURIComponent(selected)}`)
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload.error ?? 'Could not search email messages')
+      setEmailMessages(payload as EmailMessage[])
+    } catch (e) {
+      setEmailError(e instanceof Error ? e.message : 'Could not search Gmail messages')
+    } finally {
+      setEmailBusy(false)
+    }
+  }
+
   async function generateBriefing() {
     if (!selected) return
     setBusy(true)
@@ -109,7 +158,7 @@ export default function App() {
     <section className="stats">
       <article className="stat"><span>Trips</span><strong>{trips.length}</strong></article>
       <article className="stat"><span>Reservations</span><strong>—</strong><small>Next milestone</small></article>
-      <article className="stat"><span>Travelers connected</span><strong>0 / 2</strong><small>Gmail setup pending</small></article>
+      <article className="stat"><span>Travelers connected</span><strong>0 / 2</strong><small>Email setup pending</small></article>
       <article className="stat"><span>Trip alerts</span><strong>—</strong><small>Monitoring not enabled</small></article>
     </section>
 
@@ -137,7 +186,25 @@ export default function App() {
     <section className="panel integrations">
       <div className="panel-heading"><div><p className="eyebrow">INTEGRATIONS</p><h3>Connect your travel data</h3></div></div>
       <div className="integration-grid">
-        <div className="integration"><b>✉</b><div><strong>Gmail</strong><p>Two separately authorized mailboxes</p></div><span className="pending">Not connected</span></div>
+        <div className="integration">
+          <b>✉</b>
+          <div><strong>Gmail</strong><p>{emailStatus.connected ? emailStatus.emailAddress : 'Read-only access to reservation emails'}</p></div>
+          <span className={emailStatus.connected ? 'connected' : 'pending'}>{emailStatus.connected ? 'Connected' : 'Not connected'}</span>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+          {!emailStatus.connected
+            ? <button onClick={connectEmail}>Connect Google account</button>
+            : <button className="secondary" onClick={findTripEmails} disabled={!selected || emailBusy}>{emailBusy ? 'Searching email…' : 'Find trip emails'}</button>}
+        </div>
+        {emailError && <div className="error" role="alert" style={{ marginTop: 12 }}>{emailError}</div>}
+        {emailMessages.length > 0 && <div style={{ marginTop: 18 }}>
+          <h4>Travel-related emails ({emailMessages.length})</h4>
+          {emailMessages.map(message => <article key={message.providerMessageId} style={{ padding: '12px 0', borderTop: '1px solid #e5e7eb' }}>
+            <strong>{message.subject || '(No subject)'}</strong>
+            <p style={{ margin: '4px 0', fontSize: 13 }}>{message.sender}{message.receivedAt ? ` · ${new Date(message.receivedAt).toLocaleString()}` : ''}</p>
+            <p style={{ margin: 0, fontSize: 13, opacity: 0.75 }}>{message.snippet}</p>
+          </article>)}
+        </div>}
         <div className="integration"><b>☁</b><div><strong>Weather</strong><p>Forecasts for each destination</p></div><span className="pending">Not connected</span></div>
         <div className="integration"><b>⌖</b><div><strong>Maps & Places</strong><p>Routes and nearby recommendations</p></div><span className="pending">Not connected</span></div>
         <div className="integration"><b>✈</b><div><strong>Flight status</strong><p>Schedule and disruption updates</p></div><span className="pending">Not connected</span></div>
