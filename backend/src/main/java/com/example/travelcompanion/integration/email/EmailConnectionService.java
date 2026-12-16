@@ -57,7 +57,6 @@ public class EmailConnectionService {
         return findMessagesForUser(currentUser.requireCurrentUser().getId(), trip.destination().value());
     }
 
-    @Transactional(readOnly = true)
     public List<EmailMessage> findMessagesForUser(UUID userId, String destination) {
         if (destination == null || destination.isBlank()) {
             throw new IllegalArgumentException("A destination is required to search travel emails.");
