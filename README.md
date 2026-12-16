@@ -76,13 +76,13 @@ Trip dates use ISO `YYYY-MM-DD` values and are stored as nullable PostgreSQL `DA
 The Google email adapter uses Google's OAuth 2.0 web-server flow and requests only the read-only scope:
 `https://www.googleapis.com/auth/gmail.readonly`.
 
-Configure these environment variables for the backend (never commit real values):
+Configure these environment variables for the backend (never commit real values). They are mapped in `application.yml` into typed `@ConfigurationProperties` classes; controllers, services, and provider adapters consume those configuration objects rather than embedding Spring placeholders:
 
-- `GOOGLE_CLIENT_ID`: OAuth Web application client ID.
-- `GOOGLE_CLIENT_SECRET`: OAuth Web application client secret.
-- `GOOGLE_REDIRECT_URI`: must exactly match the redirect URI configured in Google Cloud; default is `http://localhost:8080/api/integrations/email/google/callback`.
-- `EMAIL_TOKEN_ENCRYPTION_KEY`: Base64-encoded 32-byte key used to encrypt the refresh token at rest. Generate one with `openssl rand -base64 32`.
-- `FRONTEND_URL`: frontend callback destination; defaults to `http://localhost:5173/`.
+- `GOOGLE_CLIENT_ID`: OAuth Web application client ID (`app.email.providers.google.client-id`).
+- `GOOGLE_CLIENT_SECRET`: OAuth Web application client secret (`app.email.providers.google.client-secret`).
+- `GOOGLE_REDIRECT_URI`: must exactly match the redirect URI configured in Google Cloud (`app.email.providers.google.redirect-uri`); default is `http://localhost:8080/api/integrations/email/google/callback`.
+- `EMAIL_TOKEN_ENCRYPTION_KEY`: Base64-encoded 32-byte key used to encrypt the refresh token at rest (`app.email.token-encryption-key`). Generate one with `openssl rand -base64 32`.
+- `FRONTEND_URL`: frontend callback destination (`app.email.frontend-url`); defaults to `http://localhost:5173/`.
 
 The provider-neutral email connection service stores encrypted refresh tokens in PostgreSQL. Providers implement the `EmailProvider` contract and register themselves by a stable provider id; adding another provider does not require changing the registry or shared email workflows. The current implementation intentionally includes only the Google adapter. The access token is refreshed server-side and is never sent to the browser. The initial UI milestone can connect one Google mailbox and search for destination-related travel emails for the selected trip.
 
