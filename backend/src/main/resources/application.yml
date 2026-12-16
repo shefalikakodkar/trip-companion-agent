@@ -4,6 +4,12 @@ server:
 spring:
   application:
     name: travel-companion
+  ai:
+    mcp:
+      server:
+        protocol: STREAMABLE
+        name: travel-companion-integrations
+        version: 1.0.0
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/travel_companion}
     username: ${DB_USERNAME:travel}
