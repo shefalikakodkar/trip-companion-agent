@@ -19,7 +19,7 @@ public class GoogleOAuthClientConfiguration {
                 .clientSecret(valueOrPlaceholder(properties.getClientSecret(), "local-client-secret-not-configured"))
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                .redirectUri(properties.getLoginRedirectUri())
                 .scope("openid", "profile", "email")
                 .authorizationUri("https://accounts.google.com/o/oauth2/v2/auth")
                 .tokenUri("https://oauth2.googleapis.com/token")
