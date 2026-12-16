@@ -26,7 +26,6 @@ public class TripAwareAssistantContextService implements AssistantContextService
                 .map(this::toContext)
                 .toList();
         return Map.of(
-                "authenticatedUserId", userId.toString(),
                 "today", today.toString(),
                 "relevantTrips", relevantTrips);
     }
