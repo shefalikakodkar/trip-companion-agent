@@ -28,8 +28,9 @@ public class AppUserService {
         if (user == null) {
             user = users.save(new AppUser(subject, email, name));
             // Preserve trips created by the original single-user local prototype for its first signed-in user.
+            AppUser firstUser = user;
             List<Trip> unownedTrips = trips.findAllByOwnerIsNull();
-            unownedTrips.forEach(trip -> trip.assignOwner(user));
+            unownedTrips.forEach(trip -> trip.assignOwner(firstUser));
             trips.saveAll(unownedTrips);
         }
         user.updateProfile(email, name);
