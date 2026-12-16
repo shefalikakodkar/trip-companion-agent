@@ -3,7 +3,6 @@ package com.example.travelcompanion.integration.email.provider.google;
 import com.example.travelcompanion.integration.email.*;
 import jakarta.servlet.http.HttpSession;
 import tools.jackson.databind.JsonNode;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
@@ -27,18 +26,11 @@ public class GoogleEmailProvider implements EmailProvider {
             "{\"flight confirmation\" \"e-ticket\" \"hotel reservation\" \"booking confirmation\" itinerary \"reservation confirmation\"}";
 
     private final RestClient http = RestClient.builder().build();
-    private final String clientId;
-    private final String clientSecret;
-    private final String redirectUri;
+    private final GoogleEmailProperties properties;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public GoogleEmailProvider(
-            @Value("${app.email.client-id:}") String clientId,
-            @Value("${app.email.client-secret:}") String clientSecret,
-            @Value("${app.email.redirect-uri:http://localhost:8080/api/integrations/email/google/callback}") String redirectUri) {
-        this.clientId = clientId;
-        this.clientSecret = clientSecret;
-        this.redirectUri = redirectUri;
+    public GoogleEmailProvider(GoogleEmailProperties properties) {
+        this.properties = properties;
     }
 
     @Override
@@ -52,8 +44,8 @@ public class GoogleEmailProvider implements EmailProvider {
         String state = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         session.setAttribute(STATE_SESSION_KEY, state);
         return UriComponentsBuilder.fromUriString("https://accounts.google.com/o/oauth2/v2/auth")
-                .queryParam("client_id", clientId)
-                .queryParam("redirect_uri", redirectUri)
+                .queryParam("client_id", properties.getClientId())
+                .queryParam("redirect_uri", properties.getRedirectUri())
                 .queryParam("response_type", "code")
                 .queryParam("scope", GMAIL_SCOPE)
                 .queryParam("access_type", "offline")
@@ -75,9 +67,9 @@ public class GoogleEmailProvider implements EmailProvider {
 
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("code", code);
-        form.add("client_id", clientId);
-        form.add("client_secret", clientSecret);
-        form.add("redirect_uri", redirectUri);
+        form.add("client_id", properties.getClientId());
+        form.add("client_secret", properties.getClientSecret());
+        form.add("redirect_uri", properties.getRedirectUri());
         form.add("grant_type", "authorization_code");
         JsonNode token = http.post().uri("https://oauth2.googleapis.com/token")
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
@@ -134,8 +126,8 @@ public class GoogleEmailProvider implements EmailProvider {
     private String refreshAccessToken(String refreshToken) {
         requireConfigured();
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("client_id", clientId);
-        form.add("client_secret", clientSecret);
+        form.add("client_id", properties.getClientId());
+        form.add("client_secret", properties.getClientSecret());
         form.add("refresh_token", refreshToken);
         form.add("grant_type", "refresh_token");
         JsonNode token = http.post().uri("https://oauth2.googleapis.com/token")
@@ -157,7 +149,8 @@ public class GoogleEmailProvider implements EmailProvider {
     }
 
     private void requireConfigured() {
-        if (clientId == null || clientId.isBlank() || clientSecret == null || clientSecret.isBlank()) {
+        if (properties.getClientId() == null || properties.getClientId().isBlank()
+                || properties.getClientSecret() == null || properties.getClientSecret().isBlank()) {
             throw new IllegalStateException("Google email OAuth is not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.");
         }
     }
