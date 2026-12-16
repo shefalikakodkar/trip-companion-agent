@@ -291,7 +291,7 @@ The MCP endpoint is protected by the application's Spring Security chain; it is 
 
 ### Explicitly not wired yet
 
-This is the architectural foundation, not a claim that every integration is already live. No LLM vendor has been selected, so the default model adapter returns HTTP 503 with a clear configuration message. The flight, weather, places and directions provider implementations are not yet configured; the MCP tools report that honestly rather than fabricating results. The email capability still needs an adapter to the existing Gmail search use case. The next implementation increment should wire the model provider and the first real capability (Gmail), then add REST providers one at a time with contract tests.
+This is the architectural foundation, not a claim that every integration is already live. No LLM vendor has been selected, so the default model adapter returns HTTP 503 with a clear configuration message. The flight-status, weather, places and directions provider implementations are not yet configured; the MCP tools report that honestly rather than fabricating results. The email capability now adapts to the existing provider-neutral Gmail search workflow and scopes each search to the authenticated user. The next implementation increment should wire the model provider and the first real capability (Gmail), then add REST providers one at a time with contract tests.
 
 ### Local MCP endpoint
 
