@@ -35,4 +35,8 @@ public class Trip {
     public LocalDate getEndDate() { return endDate; }
     public Instant getCreatedAt() { return createdAt; }
     public AppUser getOwner() { return owner; }
+    public void assignOwner(AppUser owner) {
+        if (this.owner != null) throw new IllegalStateException("Trip already belongs to a user.");
+        this.owner = owner;
+    }
 }
