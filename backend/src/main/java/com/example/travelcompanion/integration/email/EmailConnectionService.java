@@ -54,14 +54,23 @@ public class EmailConnectionService {
 
     public List<EmailMessage> findTravelMessages(UUID tripId) {
         var trip = trips.requireOwnedTrip(tripId);
-        List<EmailConnection> userConnections = connections.findAllByUserIdOrderByConnectedAtDesc(
-                currentUser.requireCurrentUser().getId());
-        if (userConnections.isEmpty()) throw new IllegalStateException("Connect an email account before searching messages.");
+        return findMessagesForUser(currentUser.requireCurrentUser().getId(), trip.destination().value());
+    }
+
+    @Transactional(readOnly = true)
+    public List<EmailMessage> findMessagesForUser(UUID userId, String destination) {
+        if (destination == null || destination.isBlank()) {
+            throw new IllegalArgumentException("A destination is required to search travel emails.");
+        }
+        List<EmailConnection> userConnections = connections.findAllByUserIdOrderByConnectedAtDesc(userId);
+        if (userConnections.isEmpty()) {
+            throw new IllegalStateException("Connect an email account before searching messages.");
+        }
         List<EmailMessage> messages = new ArrayList<>();
         for (EmailConnection connection : userConnections) {
             String token = tokenCipher.decrypt(connection.getEncryptedRefreshToken());
             messages.addAll(providers.get(connection.getProviderId())
-                    .searchMessages(token, new EmailSearchCriteria(trip.destination().value(), 50)));
+                    .searchMessages(token, new EmailSearchCriteria(destination.trim(), 50)));
         }
         return messages;
     }
