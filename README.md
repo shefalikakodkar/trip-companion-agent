@@ -262,7 +262,7 @@ sequenceDiagram
     API-->>UI: JSON response
 ```
 
-The harness enforces a bounded model/tool loop (currently five model turns), resolves tools only through a registry, and carries the authenticated user ID in server-created execution context. Model-generated arguments cannot select another user's identity. Prompt instructions explicitly treat email/API content as untrusted data and require uncertainty to be surfaced.
+The harness enforces a bounded model/tool loop (five model turns and ten tool calls per request), resolves tools only through a registry, and carries the authenticated user ID in server-created execution context. The service-layer context builder loads only that user's current/future dated trips and supplies their destination and dates to the model. Model-generated arguments cannot select another user's identity. Prompt instructions explicitly treat email/API content as untrusted data and require uncertainty to be surfaced.
 
 ### MCP integration strategy
 
