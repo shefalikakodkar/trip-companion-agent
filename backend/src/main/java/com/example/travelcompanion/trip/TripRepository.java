@@ -8,4 +8,5 @@ import java.util.UUID;
 public interface TripRepository extends JpaRepository<Trip, UUID> {
     List<Trip> findAllByOwnerIdOrderByCreatedAtDesc(UUID ownerId);
     Optional<Trip> findByIdAndOwnerId(UUID id, UUID ownerId);
+    List<Trip> findAllByOwnerIsNull();
 }
