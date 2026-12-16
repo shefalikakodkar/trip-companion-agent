@@ -176,79 +176,147 @@ The frontend currently runs separately through Vite. Serving the compiled UI fro
 
 The backend separates HTTP concerns, use-case orchestration, business behavior, and external-system/persistence details. The Trip, Reservation, and Briefing workflows follow these boundaries.
 
-### High-level control flow
+### Architecture block diagram
 
-The diagram shows the runtime request path from the browser to the database and back. The solid arrows represent calls/data flow; the dashed arrows represent dependency direction (the application/domain define abstractions, while infrastructure supplies implementations).
+This is the big-picture view of the system. Each large block is a responsibility boundary. The main request path runs left to right; the persistence and external-provider integrations sit behind infrastructure adapters.
 
 ```mermaid
-flowchart TB
-    subgraph CLIENT["Client"]
-        UI["React + TypeScript UI"]
+flowchart LR
+    subgraph CLIENT["CLIENT"]
+        direction TB
+        UI["Travel Companion UI<br/>React + TypeScript"]
+        BROWSER["Browser session<br/>OIDC identity + CSRF"]
+        UI --> BROWSER
     end
 
-    subgraph API["API / Presentation"]
-        CTRL["REST Controllers"]
-        REQ["Request models + validation"]
-        RESP["Response DTOs"]
+    subgraph PRESENTATION["API / PRESENTATION"]
+        direction TB
+        HTTP["REST endpoints<br/>Trip · Reservation · Briefing"]
+        VALIDATE["Request DTOs<br/>Validation + HTTP semantics"]
+        OUTPUT["Response DTOs<br/>Stable API contract"]
+        HTTP --> VALIDATE
+        VALIDATE --> OUTPUT
     end
 
-    subgraph APP["Application / Use-case orchestration"]
-        SVC["TripService / ReservationService / BriefingService"]
-        AUTH["Current-user authorization + transaction boundary"]
+    subgraph APPLICATION["APPLICATION / USE CASES"]
+        direction TB
+        TRIP["TripService"]
+        RESERVATION["ReservationService"]
+        BRIEFING["BriefingService"]
+        USER["Current-user context<br/>Authorization + transactions"]
+        TRIP --- USER
+        RESERVATION --- USER
+        BRIEFING --- USER
     end
 
-    subgraph DOMAIN["Domain / Business rules"]
-        AGG["Trip / Reservation / Briefing aggregates"]
-        VO["Value objects<br/>Destination · TripDates"]
-        PORTS["Repository ports"]
+    subgraph DOMAIN["DOMAIN MODEL"]
+        direction TB
+        AGG["Business aggregates<br/>Trip · Reservation · Briefing"]
+        VALUES["Value objects<br/>Destination · TripDates"]
+        PORTS["Repository ports<br/>Domain-owned interfaces"]
+        AGG --- VALUES
+        AGG --- PORTS
     end
 
-    subgraph INFRA["Infrastructure / Adapters"]
-        ADAPTER["Persistence adapters<br/>Domain ↔ JPA mapping"]
-        SPRINGDATA["Spring Data repositories"]
-        ENTITY["JPA persistence entities"]
-        EMAILREG["EmailProvider registry"]
-        GMAIL["GoogleEmailProvider"]
+    subgraph INFRA["INFRASTRUCTURE / ADAPTERS"]
+        direction TB
+        PERSIST["Persistence adapters<br/>Domain ↔ JPA mapping"]
+        JPA["JPA entities +<br/>Spring Data repositories"]
+        EMAIL["EmailProvider registry"]
+        GOOGLE["GoogleEmailProvider"]
+        PERSIST --> JPA
+        EMAIL --> GOOGLE
     end
 
-    subgraph EXTERNAL["External systems"]
+    subgraph SYSTEMS["EXTERNAL SYSTEMS"]
+        direction TB
         DB[("PostgreSQL")]
-        GAPI["Gmail API"]
+        GMAIL["Gmail API"]
+        DB --- GMAIL
     end
 
-    UI -->|"HTTP request"| CTRL
-    CTRL --> REQ
-    CTRL -->|"invoke use case"| SVC
-    SVC --> AUTH
-    SVC -->|"load / apply behavior / save"| AGG
-    AGG --> VO
-    SVC -->|"uses abstraction"| PORTS
-    PORTS -. "implemented by" .-> ADAPTER
-    ADAPTER -->|"map to persistence model"| ENTITY
-    ADAPTER --> SPRINGDATA
-    SPRINGDATA --> DB
-    DB --> SPRINGDATA
-    SPRINGDATA --> ADAPTER
-    ADAPTER -->|"map to domain model"| SVC
-    SVC -->|"result"| RESP
-    RESP --> CTRL
-    CTRL -->|"HTTP response"| UI
+    BROWSER -->|"HTTPS / JSON"| HTTP
+    OUTPUT -->|"JSON response"| UI
+    VALIDATE -->|"invoke use case"| TRIP
+    TRIP -->|"load / apply behavior / save"| AGG
+    RESERVATION --> AGG
+    BRIEFING --> AGG
+    TRIP -->|"port call"| PORTS
+    RESERVATION --> PORTS
+    BRIEFING --> PORTS
+    PORTS -. "implemented by" .-> PERSIST
+    JPA <-->|"SQL"| DB
+    TRIP -->|"email lookup"| EMAIL
+    GOOGLE <-->|"OAuth + API"| GMAIL
 
-    SVC -->|"email search use case"| EMAILREG
-    EMAILREG --> GMAIL
-    GMAIL --> GAPI
-
-    classDef api fill:#e8f1ff,stroke:#4776b8,color:#17365d
-    classDef app fill:#fff2d9,stroke:#b78328,color:#5b3b08
-    classDef domain fill:#e7f5eb,stroke:#43865a,color:#174b2a
-    classDef infra fill:#f1eafe,stroke:#8060ad,color:#39265d
-    classDef external fill:#f2f2f2,stroke:#777,color:#222
-    class UI,CTRL,REQ,RESP api
-    class SVC,AUTH app
-    class AGG,VO,PORTS domain
-    class ADAPTER,SPRINGDATA,ENTITY,EMAILREG,GMAIL infra
-    class DB,GAPI external
+    classDef client fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#172554
+    classDef presentation fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#082f49
+    classDef application fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#451a03
+    classDef domain fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#052e16
+    classDef infrastructure fill:#f3e8ff,stroke:#9333ea,stroke-width:2px,color:#3b0764
+    classDef external fill:#f1f5f9,stroke:#64748b,stroke-width:2px,color:#0f172a
+    class UI,BROWSER client
+    class HTTP,VALIDATE,OUTPUT presentation
+    class TRIP,RESERVATION,BRIEFING,USER application
+    class AGG,VALUES,PORTS domain
+    class PERSIST,JPA,EMAIL,GOOGLE infrastructure
+    class DB,GMAIL external
 ```
+
+**How to read it:** controllers translate HTTP into use-case calls; application services coordinate authorization and transactions; domain objects own business rules; repository ports keep the domain independent of persistence; infrastructure adapters implement those ports and talk to PostgreSQL or external providers.
+
+### Sequence diagram — creating a trip
+
+This shows one concrete request end to end, including the security checks that happen before the controller is called and the mapping back to an API response.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant UI as React UI
+    participant Browser as Browser session
+    participant Security as Spring Security
+    participant Controller as TripController
+    participant Service as TripService
+    participant Domain as Trip aggregate
+    participant Port as TripRepositoryPort
+    participant Adapter as Trip persistence adapter
+    participant JPA as Spring Data / JPA
+    participant DB as PostgreSQL
+
+    User->>UI: Submit trip form
+    UI->>Browser: Request CSRF token
+    Browser->>Security: GET /api/auth/csrf
+    Security-->>Browser: CSRF token + cookie
+    UI->>Browser: POST /api/trips + JSON
+    Browser->>Security: Session cookie + X-XSRF-TOKEN
+    Security->>Security: Validate session and CSRF token
+    alt Not authenticated or CSRF validation fails
+        Security-->>UI: 401 or 403
+    else Request is authorized
+        Security->>Controller: Forward authenticated request
+        Controller->>Controller: Validate TripRequest
+        Controller->>Service: create(request)
+        Service->>Service: Resolve current user
+        Service->>Domain: Trip.plan(name, destination, dates)
+        Domain->>Domain: Enforce domain invariants
+        Domain-->>Service: Planned Trip
+        Service->>Port: save(trip, ownerId)
+        Port->>Adapter: Adapter implementation
+        Adapter->>Adapter: Map domain Trip to JPA entity
+        Adapter->>JPA: save(entity)
+        JPA->>DB: INSERT trip
+        DB-->>JPA: Persisted row
+        JPA-->>Adapter: Persisted entity
+        Adapter->>Adapter: Map entity to domain Trip
+        Adapter-->>Service: Persisted Trip
+        Service-->>Controller: TripResponse
+        Controller-->>UI: 201 Created + JSON DTO
+        UI-->>User: Show created trip
+    end
+```
+
+The sequence makes an important distinction: authentication and CSRF validation happen in the security filter chain **before** `TripController`; domain validation happens later, inside the application/domain workflow. The controller returns a response DTO, never a JPA entity.
 
 ### Responsibilities and boundaries
 
