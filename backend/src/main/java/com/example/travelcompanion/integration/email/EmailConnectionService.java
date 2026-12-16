@@ -61,7 +61,7 @@ public class EmailConnectionService {
         for (EmailConnection connection : userConnections) {
             String token = tokenCipher.decrypt(connection.getEncryptedRefreshToken());
             messages.addAll(providers.get(connection.getProviderId())
-                    .searchMessages(token, new EmailSearchCriteria(trip.getPrimaryDestination(), 50)));
+                    .searchMessages(token, new EmailSearchCriteria(trip.destination().value(), 50)));
         }
         return messages;
     }
