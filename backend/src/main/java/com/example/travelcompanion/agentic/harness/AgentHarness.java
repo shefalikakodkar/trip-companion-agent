@@ -19,6 +19,7 @@ import java.util.UUID;
 @Service
 public class AgentHarness {
     private static final int MAX_MODEL_TURNS = 5;
+    private static final int MAX_TOOL_CALLS = 10;
 
     private final AgentModelClient modelClient;
     private final AssistantContextBuilder contextBuilder;
@@ -40,6 +41,7 @@ public class AgentHarness {
         List<AgentMessage> messages = new ArrayList<>();
         messages.add(new AgentMessage("user", userMessage));
 
+        int toolCallCount = 0;
         for (int turn = 0; turn < MAX_MODEL_TURNS; turn++) {
             AgentModelResponse response = modelClient.complete(new AgentModelRequest(
                     promptProvider.systemPrompt(), messages, toolRegistry.definitions(), context));
@@ -49,10 +51,13 @@ public class AgentHarness {
             }
 
             for (AgentToolCall call : response.toolCalls()) {
+                if (++toolCallCount > MAX_TOOL_CALLS) {
+                    throw new IllegalStateException("The assistant reached its maximum tool-call limit.");
+                }
                 String result = toolRegistry.execute(call.name(), call.arguments(),
                         new ToolExecutionContext(authenticatedUserId));
-                messages.add(new AgentMessage("assistant", "Requested tool: " + call.name()));
-                messages.add(new AgentMessage("tool", result));
+                messages.add(AgentMessage.toolCall(call.name(), call.id()));
+                messages.add(AgentMessage.toolResult(call.name(), call.id(), result));
             }
         }
         throw new IllegalStateException("The assistant reached its maximum tool/model turn limit.");
