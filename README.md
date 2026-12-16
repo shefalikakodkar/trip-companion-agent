@@ -127,7 +127,9 @@ Application sign-in and Gmail access are separate authorizations. Signing in doe
 - `GET /oauth2/authorization/google` — starts Google sign-in.
 - `POST /logout` — signs out of the application.
 - `GET /api/trips`
-- `POST /api/trips` (trip name and destination required; dates optional)\n- `POST /api/assistant/chat` — authenticated chat endpoint backed by the bounded agent harness; returns 503 until an LLM provider is configured.\n- `POST /mcp` — Spring AI Streamable HTTP MCP endpoint, protected by the application security chain.\n- `POST /api/assistant/chat` — authenticated chat endpoint backed by the bounded agent harness; returns 503 until an LLM provider is configured.\n- `POST /mcp` — Spring AI Streamable HTTP MCP endpoint, protected by the application security chain.
+- `POST /api/trips` (trip name and destination required; dates optional)
+- `POST /api/assistant/chat` — authenticated chat endpoint backed by the bounded agent harness; returns 503 until an LLM provider is configured.
+- `POST /mcp` — Spring AI Streamable HTTP MCP endpoint, protected by the application security chain.
 - `GET /api/trips/{tripId}`
 - `GET /api/integrations/email/status` — lists the current user's connected mailboxes.
 - `GET /api/integrations/email/google/authorize` — starts Gmail authorization for another mailbox.
