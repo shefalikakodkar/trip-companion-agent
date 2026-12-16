@@ -232,7 +232,6 @@ flowchart LR
         direction TB
         DB[("PostgreSQL")]
         GMAIL["Gmail API"]
-        DB --- GMAIL
     end
 
     BROWSER -->|"HTTPS / JSON"| HTTP
