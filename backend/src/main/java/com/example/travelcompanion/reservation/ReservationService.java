@@ -15,16 +15,19 @@ public class ReservationService {
         this.repository = repository; this.trips = trips;
     }
 
-    public List<Reservation> findForTrip(UUID tripId) {
-        trips.findById(tripId);
-        return repository.findByTripIdOrderByStartsAtAsc(tripId);
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> findForTrip(UUID tripId) {
+        trips.requireOwnedTrip(tripId);
+        return repository.findByTripIdOrderByStartsAtAsc(tripId).stream()
+                .map(ReservationResponse::from).toList();
     }
 
     @Transactional
-    public Reservation create(UUID tripId, ReservationRequest request) {
-        var trip = trips.findById(tripId);
-        return repository.save(new Reservation(trip, request.reservationType(), request.title(),
+    public ReservationResponse create(UUID tripId, ReservationRequest request) {
+        var trip = trips.requireOwnedTrip(tripId);
+        Reservation saved = repository.save(new Reservation(trip, request.reservationType(), request.title(),
                 request.provider(), request.confirmationNumber(), request.traveler(),
                 request.startsAt(), request.endsAt(), request.location(), request.sourceEmailId()));
+        return ReservationResponse.from(saved);
     }
 }
