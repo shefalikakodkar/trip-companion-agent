@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { apiFetch } from './api'
 
 type Trip = {
   id: string
@@ -49,7 +50,6 @@ export default function App() {
   }
 
   useEffect(() => {
-    void fetch('/api/auth/csrf').catch(() => undefined)
     fetch('/api/auth/me')
       .then(r => r.ok ? r.json() : Promise.reject(new Error('Could not check sign-in status. Is the backend running?')))
       .then((data: AuthStatus) => {
@@ -90,7 +90,7 @@ export default function App() {
     }
     setBusy(true)
     try {
-      const response = await fetch('/api/trips', {
+      const response = await apiFetch('/api/trips', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name,
@@ -111,8 +111,7 @@ export default function App() {
   }
 
   async function logout() {
-    const token = document.cookie.split('; ').find(value => value.startsWith('XSRF-TOKEN='))?.split('=').slice(1).join('=')
-    await fetch('/logout', { method: 'POST', headers: token ? { 'X-XSRF-TOKEN': decodeURIComponent(token) } : {} })
+    await apiFetch('/logout', { method: 'POST' })
     window.location.assign('/')
   }
 
@@ -150,7 +149,7 @@ export default function App() {
     if (!selected) return
     setBusy(true)
     try {
-      const response = await fetch(`/api/trips/${selected}/briefings/generate`, { method: 'POST' })
+      const response = await apiFetch(`/api/trips/${selected}/briefings/generate`, { method: 'POST' })
       if (!response.ok) throw new Error('Could not generate briefing')
       setBriefing(await response.json())
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not generate briefing') }
