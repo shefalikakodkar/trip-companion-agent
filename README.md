@@ -127,7 +127,7 @@ Application sign-in and Gmail access are separate authorizations. Signing in doe
 - `GET /oauth2/authorization/google` — starts Google sign-in.
 - `POST /logout` — signs out of the application.
 - `GET /api/trips`
-- `POST /api/trips` (trip name and destination required; dates optional)\n- `POST /api/assistant/chat` — authenticated chat endpoint backed by the bounded agent harness; returns 503 until an LLM provider is configured.\n- `POST /mcp` — Spring AI Streamable HTTP MCP endpoint, protected by the application security chain.
+- `POST /api/trips` (trip name and destination required; dates optional)\n- `POST /api/assistant/chat` — authenticated chat endpoint backed by the bounded agent harness; returns 503 until an LLM provider is configured.\n- `POST /mcp` — Spring AI Streamable HTTP MCP endpoint, protected by the application security chain.\n- `POST /api/assistant/chat` — authenticated chat endpoint backed by the bounded agent harness; returns 503 until an LLM provider is configured.\n- `POST /mcp` — Spring AI Streamable HTTP MCP endpoint, protected by the application security chain.
 - `GET /api/trips/{tripId}`
 - `GET /api/integrations/email/status` — lists the current user's connected mailboxes.
 - `GET /api/integrations/email/google/authorize` — starts Gmail authorization for another mailbox.
@@ -167,8 +167,8 @@ The frontend currently runs separately through Vite. Serving the compiled UI fro
 ## Not implemented yet
 
 1. Gmail message-body parsing, reservation extraction, deduplication, and trip-date reconciliation; Gmail history/watch ingestion.
-2. OpenAI Responses API agent loop and tool registry.
-3. Real weather, Maps/Places/Routes, and flight-status clients.
+2. A concrete LLM provider adapter, durable conversation history, and production context retrieval.
+3. Provider-specific REST implementations for weather, Maps/Places/Routes, and flight status; capability ports and MCP tools are present, but providers are not configured.
 4. Microsoft Outlook adapter.
 5. Durable scheduler, push notifications, and cloud deployment.
 
