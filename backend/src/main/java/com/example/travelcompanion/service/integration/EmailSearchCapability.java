@@ -1,6 +1,8 @@
 package com.example.travelcompanion.service.integration;
 
-/** Application-level capability. Implementations must scope searches to the authenticated user. */
+import java.util.UUID;
+
+/** Implementations must scope searches to this authenticated application user. */
 public interface EmailSearchCapability {
-    String search(String query);
+    String search(UUID authenticatedUserId, String query);
 }

@@ -1,6 +1,7 @@
 package com.example.travelcompanion.infrastructure.mcp;
 
 import com.example.travelcompanion.service.integration.*;
+import com.example.travelcompanion.user.CurrentUserService;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.beans.factory.ObjectProvider;
@@ -15,17 +16,20 @@ import java.time.LocalDate;
 @Component
 public class TravelIntegrationMcpTools {
     private final ObjectProvider<EmailSearchCapability> emailSearch;
+    private final CurrentUserService currentUser;
     private final ObjectProvider<FlightStatusCapability> flightStatus;
     private final ObjectProvider<WeatherCapability> weather;
     private final ObjectProvider<PlacesCapability> places;
     private final ObjectProvider<DirectionsCapability> directions;
 
     public TravelIntegrationMcpTools(ObjectProvider<EmailSearchCapability> emailSearch,
+                                     CurrentUserService currentUser,
                                      ObjectProvider<FlightStatusCapability> flightStatus,
                                      ObjectProvider<WeatherCapability> weather,
                                      ObjectProvider<PlacesCapability> places,
                                      ObjectProvider<DirectionsCapability> directions) {
         this.emailSearch = emailSearch;
+        this.currentUser = currentUser;
         this.flightStatus = flightStatus;
         this.weather = weather;
         this.places = places;
@@ -35,7 +39,8 @@ public class TravelIntegrationMcpTools {
     @McpTool(name = "search_travel_emails", description = "Search the authenticated user's connected email accounts for travel-related messages.")
     public String searchTravelEmails(@McpToolParam(description = "A focused email search query") String query) {
         var capability = emailSearch.getIfAvailable();
-        return capability == null ? unavailable("Email search") : capability.search(query);
+        return capability == null ? unavailable("Email search")
+                : capability.search(currentUser.requireCurrentUser().getId(), query);
     }
 
     @McpTool(name = "get_flight_status", description = "Retrieve current status for a flight number and departure date.")
