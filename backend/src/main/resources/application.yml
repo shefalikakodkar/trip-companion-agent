@@ -24,6 +24,7 @@ app:
       google:
         client-id: ${GOOGLE_CLIENT_ID:}
         client-secret: ${GOOGLE_CLIENT_SECRET:}
+        login-redirect-uri: ${GOOGLE_LOGIN_REDIRECT_URI:http://localhost:8080/login/oauth2/code/google}
         redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8080/api/integrations/email/google/callback}
 
 management:

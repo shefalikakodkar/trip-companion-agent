@@ -9,7 +9,6 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
-
 import java.net.URI;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -17,24 +16,18 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
-/** Google/Gmail adapter. All Google API and OAuth details stay inside this class. */
 @Component
 public class GoogleEmailProvider implements EmailProvider {
     private static final String STATE_SESSION_KEY = "email_oauth_state_google";
     private static final String GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
     private static final String TRAVEL_TERMS =
             "{\"flight confirmation\" \"e-ticket\" \"hotel reservation\" \"booking confirmation\" itinerary \"reservation confirmation\"}";
-
     private final RestClient http = RestClient.builder().build();
     private final GoogleEmailProperties properties;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public GoogleEmailProvider(GoogleEmailProperties properties) {
-        this.properties = properties;
-    }
-
-    @Override
-    public String providerId() { return "google"; }
+    public GoogleEmailProvider(GoogleEmailProperties properties) { this.properties = properties; }
+    @Override public String providerId() { return "google"; }
 
     @Override
     public URI createAuthorizationUri(HttpSession session) {
@@ -42,45 +35,35 @@ public class GoogleEmailProvider implements EmailProvider {
         byte[] bytes = new byte[32];
         secureRandom.nextBytes(bytes);
         String state = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        session.setAttribute(STATE_SESSION_KEY, state);
+        session.setAttribute(STATE_SESSION_KEY + ":" + state, state);
         return UriComponentsBuilder.fromUriString("https://accounts.google.com/o/oauth2/v2/auth")
                 .queryParam("client_id", properties.getClientId())
                 .queryParam("redirect_uri", properties.getRedirectUri())
                 .queryParam("response_type", "code")
                 .queryParam("scope", GMAIL_SCOPE)
                 .queryParam("access_type", "offline")
-                .queryParam("prompt", "consent")
+                .queryParam("prompt", "consent select_account")
                 .queryParam("include_granted_scopes", "true")
-                .queryParam("state", state)
-                .build().encode().toUri();
+                .queryParam("state", state).build().encode().toUri();
     }
 
     @Override
-    public ProviderAuthorizationResult exchangeAuthorizationCode(
-            String code, String state, HttpSession session) {
-        Object expected = session.getAttribute(STATE_SESSION_KEY);
-        session.removeAttribute(STATE_SESSION_KEY);
+    public ProviderAuthorizationResult exchangeAuthorizationCode(String code, String state, HttpSession session) {
+        Object expected = state == null ? null : session.getAttribute(STATE_SESSION_KEY + ":" + state);
+        if (state != null) session.removeAttribute(STATE_SESSION_KEY + ":" + state);
         if (!(expected instanceof String expectedState) || !expectedState.equals(state)) {
             throw new IllegalArgumentException("Email authorization state did not match. Please try connecting again.");
         }
         requireConfigured();
-
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("code", code);
-        form.add("client_id", properties.getClientId());
-        form.add("client_secret", properties.getClientSecret());
-        form.add("redirect_uri", properties.getRedirectUri());
+        form.add("code", code); form.add("client_id", properties.getClientId());
+        form.add("client_secret", properties.getClientSecret()); form.add("redirect_uri", properties.getRedirectUri());
         form.add("grant_type", "authorization_code");
         JsonNode token = http.post().uri("https://oauth2.googleapis.com/token")
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
-                .retrieve().body(JsonNode.class);
-        if (token == null || !token.hasNonNull("access_token")) {
-            throw new IllegalStateException("Google did not return an access token.");
-        }
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form).retrieve().body(JsonNode.class);
+        if (token == null || !token.hasNonNull("access_token")) throw new IllegalStateException("Google did not return an access token.");
         String refreshToken = token.path("refresh_token").asText("");
-        if (refreshToken.isBlank()) {
-            throw new IllegalStateException("Google did not return a refresh token. Revoke the app's previous access in your Google Account and connect again.");
-        }
+        if (refreshToken.isBlank()) throw new IllegalStateException("Google did not return a refresh token. Revoke this app's previous access in your Google Account and reconnect.");
         String email = fetchEmailAddress(token.path("access_token").asText());
         return new ProviderAuthorizationResult(email, refreshToken);
     }
@@ -91,33 +74,25 @@ public class GoogleEmailProvider implements EmailProvider {
         String destination = criteria.destination() == null ? "" : criteria.destination().replace("\"", "").trim();
         String query = TRAVEL_TERMS + (destination.isBlank() ? "" : " \"" + destination + "\"");
         URI listUri = UriComponentsBuilder.fromUriString("https://gmail.googleapis.com/gmail/v1/users/me/messages")
-                .queryParam("q", query)
-                .queryParam("maxResults", criteria.maxResults())
-                .build().encode().toUri();
-        JsonNode list = http.get().uri(listUri)
-                .headers(headers -> headers.setBearerAuth(accessToken))
-                .retrieve().body(JsonNode.class);
+                .queryParam("q", query).queryParam("maxResults", criteria.maxResults()).build().encode().toUri();
+        JsonNode list = http.get().uri(listUri).headers(h -> h.setBearerAuth(accessToken)).retrieve().body(JsonNode.class);
         List<EmailMessage> results = new ArrayList<>();
         if (list == null || !list.has("messages")) return results;
-
         for (JsonNode item : list.path("messages")) {
             String id = item.path("id").asText();
             if (id.isBlank()) continue;
             JsonNode message = http.get()
                     .uri("https://gmail.googleapis.com/gmail/v1/users/me/messages/{id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From", id)
-                    .headers(headers -> headers.setBearerAuth(accessToken))
-                    .retrieve().body(JsonNode.class);
+                    .headers(h -> h.setBearerAuth(accessToken)).retrieve().body(JsonNode.class);
             if (message == null) continue;
-            String subject = "";
-            String sender = "";
+            String subject = ""; String sender = "";
             for (JsonNode header : message.path("payload").path("headers")) {
                 String name = header.path("name").asText();
                 if ("subject".equalsIgnoreCase(name)) subject = header.path("value").asText();
                 if ("from".equalsIgnoreCase(name)) sender = header.path("value").asText();
             }
             long timestamp = message.path("internalDate").asLong(0);
-            results.add(new EmailMessage(id, subject, sender,
-                    timestamp > 0 ? Instant.ofEpochMilli(timestamp) : null,
+            results.add(new EmailMessage(id, subject, sender, timestamp > 0 ? Instant.ofEpochMilli(timestamp) : null,
                     message.path("snippet").asText("")));
         }
         return results;
@@ -126,23 +101,17 @@ public class GoogleEmailProvider implements EmailProvider {
     private String refreshAccessToken(String refreshToken) {
         requireConfigured();
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("client_id", properties.getClientId());
-        form.add("client_secret", properties.getClientSecret());
-        form.add("refresh_token", refreshToken);
-        form.add("grant_type", "refresh_token");
+        form.add("client_id", properties.getClientId()); form.add("client_secret", properties.getClientSecret());
+        form.add("refresh_token", refreshToken); form.add("grant_type", "refresh_token");
         JsonNode token = http.post().uri("https://oauth2.googleapis.com/token")
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
-                .retrieve().body(JsonNode.class);
-        if (token == null || !token.hasNonNull("access_token")) {
-            throw new IllegalStateException("Google could not refresh the email access token. Please reconnect the account.");
-        }
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form).retrieve().body(JsonNode.class);
+        if (token == null || !token.hasNonNull("access_token")) throw new IllegalStateException("Google could not refresh the email access token. Please reconnect the account.");
         return token.path("access_token").asText();
     }
 
     private String fetchEmailAddress(String accessToken) {
         JsonNode profile = http.get().uri("https://gmail.googleapis.com/gmail/v1/users/me/profile")
-                .headers(headers -> headers.setBearerAuth(accessToken))
-                .retrieve().body(JsonNode.class);
+                .headers(h -> h.setBearerAuth(accessToken)).retrieve().body(JsonNode.class);
         String email = profile == null ? "" : profile.path("emailAddress").asText("");
         if (email.isBlank()) throw new IllegalStateException("Could not determine the connected email address.");
         return email;

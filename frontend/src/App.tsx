@@ -8,7 +8,9 @@ type Trip = {
   endDate: string | null
 }
 type Briefing = { content: string; status: string; briefingDate: string }
-type EmailStatus = { connected: boolean; emailAddress?: string }
+type EmailAccount = { id: string; provider: string; emailAddress: string; connectedAt: string }
+type EmailStatus = { connected: boolean; accounts?: EmailAccount[] }
+type AuthStatus = { authenticated: boolean; email?: string; name?: string }
 type EmailMessage = { providerMessageId: string; subject: string; sender: string; receivedAt: string | null; snippet: string }
 
 function formatTripDates(trip: Trip): string {
@@ -19,6 +21,8 @@ function formatTripDates(trip: Trip): string {
 }
 
 export default function App() {
+  const [auth, setAuth] = useState<AuthStatus | null>(null)
+  const [authError, setAuthError] = useState('')
   const [trips, setTrips] = useState<Trip[]>([])
   const [selected, setSelected] = useState('')
   const [briefing, setBriefing] = useState<Briefing | null>(null)
@@ -45,15 +49,26 @@ export default function App() {
   }
 
   useEffect(() => {
-    void loadTrips()
-    fetch('/api/integrations/email/status')
-      .then(r => r.ok ? r.json() : { connected: false })
-      .then((data: EmailStatus) => setEmailStatus(data))
-      .catch(() => setEmailStatus({ connected: false }))
+    void fetch('/api/auth/csrf').catch(() => undefined)
+    fetch('/api/auth/me')
+      .then(r => r.ok ? r.json() : Promise.reject(new Error('Could not check sign-in status. Is the backend running?')))
+      .then((data: AuthStatus) => {
+        setAuth(data)
+        if (data.authenticated) {
+          void loadTrips()
+          fetch('/api/integrations/email/status')
+            .then(r => r.ok ? r.json() : { connected: false, accounts: [] })
+            .then((status: EmailStatus) => setEmailStatus(status))
+            .catch(() => setEmailStatus({ connected: false, accounts: [] }))
+        }
+      })
+      .catch(e => {
+        setAuthError(e instanceof Error ? e.message : 'Could not check sign-in status')
+        setAuth({ authenticated: false })
+      })
     const emailResult = new URLSearchParams(window.location.search).get('email')
-    if (emailResult === 'connected') {
-      window.history.replaceState({}, document.title, window.location.pathname)
-    } else if (emailResult === 'error') {
+    if (emailResult === 'connected') window.history.replaceState({}, document.title, window.location.pathname)
+    else if (emailResult === 'error') {
       setEmailError('Google authorization was cancelled or could not be completed. Try connecting Gmail again.')
       window.history.replaceState({}, document.title, window.location.pathname)
     }
@@ -93,6 +108,12 @@ export default function App() {
       setSelected(trip.id)
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create trip') }
     finally { setBusy(false) }
+  }
+
+  async function logout() {
+    const token = document.cookie.split('; ').find(value => value.startsWith('XSRF-TOKEN='))?.split('=').slice(1).join('=')
+    await fetch('/logout', { method: 'POST', headers: token ? { 'X-XSRF-TOKEN': decodeURIComponent(token) } : {} })
+    window.location.assign('/')
   }
 
   async function connectEmail() {
@@ -138,10 +159,21 @@ export default function App() {
 
   const trip = trips.find(t => t.id === selected)
 
+  if (auth === null) return <main className="shell"><section className="panel"><h2>Loading Travel Companion…</h2><p>Checking your sign-in status.</p></section></main>
+  if (!auth.authenticated) return <main className="shell">
+    <header className="topbar"><div className="brand"><div className="logo">✈</div><div><h1>Travel Companion</h1><p>Your household travel assistant</p></div></div></header>
+    <section className="hero"><div><p className="eyebrow">WELCOME</p><h2>Your trips, all in one place.</h2><p className="muted">Sign in securely with Google to create trips and connect one or more Gmail accounts.</p></div><div className="hero-icon">⌁</div></section>
+    <section className="panel create-form"><h3>Get started</h3><p>Google sign-in creates your private Travel Companion profile. You can separately authorize Gmail read-only access and connect additional Google mailboxes later.</p>
+      {authError && <div className="error" role="alert">{authError}</div>}
+      <button onClick={() => window.location.assign('/oauth2/authorization/google')}>Continue with Google</button>
+      <p className="muted">Your Google password is handled by Google. Trip Companion never sees it.</p>
+    </section>
+  </main>
+
   return <main className="shell">
     <header className="topbar">
       <div className="brand"><div className="logo">✈</div><div><h1>Travel Companion</h1><p>Your household travel assistant</p></div></div>
-      <span className="local-pill"><i /> Local prototype</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><span className="local-pill"><i /> {auth.name ?? auth.email}</span><button className="secondary" onClick={logout}>Sign out</button></div>
     </header>
 
     <section className="hero">
@@ -158,7 +190,7 @@ export default function App() {
     <section className="stats">
       <article className="stat"><span>Trips</span><strong>{trips.length}</strong></article>
       <article className="stat"><span>Reservations</span><strong>—</strong><small>Next milestone</small></article>
-      <article className="stat"><span>Travelers connected</span><strong>0 / 2</strong><small>Email setup pending</small></article>
+      <article className="stat"><span>Gmail accounts</span><strong>{emailStatus.accounts?.length ?? 0}</strong><small>Connected to your profile</small></article>
       <article className="stat"><span>Trip alerts</span><strong>—</strong><small>Monitoring not enabled</small></article>
     </section>
 
@@ -188,13 +220,12 @@ export default function App() {
       <div className="integration-grid">
         <div className="integration">
           <b>✉</b>
-          <div><strong>Gmail</strong><p>{emailStatus.connected ? emailStatus.emailAddress : 'Read-only access to reservation emails'}</p></div>
-          <span className={emailStatus.connected ? 'connected' : 'pending'}>{emailStatus.connected ? 'Connected' : 'Not connected'}</span>
+          <div><strong>Gmail</strong><p>{emailStatus.connected ? emailStatus.accounts?.map(account => account.emailAddress).join(', ') : 'Read-only access to reservation emails'}</p></div>
+          <span className={emailStatus.connected ? 'connected' : 'pending'}>{emailStatus.connected ? (emailStatus.accounts?.length ?? 0) + ' connected' : 'Not connected'}</span>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
-          {!emailStatus.connected
-            ? <button onClick={connectEmail}>Connect Google account</button>
-            : <button className="secondary" onClick={findTripEmails} disabled={!selected || emailBusy}>{emailBusy ? 'Searching email…' : 'Find trip emails'}</button>}
+          <button onClick={connectEmail}>{emailStatus.connected ? 'Connect another Gmail account' : 'Connect Gmail'}</button>
+          {emailStatus.connected && <button className="secondary" onClick={findTripEmails} disabled={!selected || emailBusy}>{emailBusy ? 'Searching email…' : 'Find trip emails across connected accounts'}</button>}
         </div>
         {emailError && <div className="error" role="alert" style={{ marginTop: 12 }}>{emailError}</div>}
         {emailMessages.length > 0 && <div style={{ marginTop: 18 }}>
