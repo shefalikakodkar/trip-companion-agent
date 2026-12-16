@@ -1,10 +1,10 @@
 package com.example.travelcompanion.user;
 
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
@@ -21,7 +21,7 @@ public class AuthController {
     }
 
     @GetMapping("/api/auth/csrf")
-    public Map<String, String> csrf(CsrfToken token, HttpServletRequest request) {
+    public Map<String, String> csrf(@RequestAttribute("_csrf") CsrfToken token) {
         return Map.of("token", token.getToken());
     }
 }
