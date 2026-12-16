@@ -53,7 +53,7 @@ public class EmailConnectionService {
     }
 
     public List<EmailMessage> findTravelMessages(UUID tripId) {
-        var trip = trips.findById(tripId);
+        var trip = trips.requireOwnedTrip(tripId);
         List<EmailConnection> userConnections = connections.findAllByUserIdOrderByConnectedAtDesc(
                 currentUser.requireCurrentUser().getId());
         if (userConnections.isEmpty()) throw new IllegalStateException("Connect an email account before searching messages.");
