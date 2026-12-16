@@ -93,7 +93,7 @@ The Vite development server proxies API, OAuth login, callback, and logout reque
 4. Choose the Google account you want to connect and approve read-only Gmail access.
 5. Return to the app. The connected mailbox appears under Gmail.
 6. Select **Connect another Gmail account** to authorize another mailbox for the same Trip Companion user.
-7. Create/select a trip and search across your connected mailboxes for travel-related messages.
+7. The current UI still supports manual trip creation and Gmail search. The assistant chat API is being introduced as the next primary workflow; trip discovery from email is not yet implemented.
 
 Application sign-in and Gmail access are separate authorizations. Signing in does not grant Gmail access automatically. The browser never receives the OAuth Client Secret or Gmail refresh tokens.
 
@@ -127,7 +127,7 @@ Application sign-in and Gmail access are separate authorizations. Signing in doe
 - `GET /oauth2/authorization/google` — starts Google sign-in.
 - `POST /logout` — signs out of the application.
 - `GET /api/trips`
-- `POST /api/trips` (trip name and destination required; dates optional)
+- `POST /api/trips` (trip name and destination required; dates optional)\n- `POST /api/assistant/chat` — authenticated chat endpoint backed by the bounded agent harness; returns 503 until an LLM provider is configured.\n- `POST /mcp` — Spring AI Streamable HTTP MCP endpoint, protected by the application security chain.
 - `GET /api/trips/{tripId}`
 - `GET /api/integrations/email/status` — lists the current user's connected mailboxes.
 - `GET /api/integrations/email/google/authorize` — starts Gmail authorization for another mailbox.
