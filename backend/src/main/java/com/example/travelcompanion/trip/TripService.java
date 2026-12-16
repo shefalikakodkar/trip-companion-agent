@@ -1,36 +1,14 @@
 package com.example.travelcompanion.trip;
-
+import com.example.travelcompanion.domain.trip.*;
 import com.example.travelcompanion.user.CurrentUserService;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import java.util.List;
-import java.util.UUID;
-
+import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;
+import java.util.*;
 @Service
 public class TripService {
-    private final TripRepository repository;
-    private final CurrentUserService currentUser;
-
-    public TripService(TripRepository repository, CurrentUserService currentUser) {
-        this.repository = repository; this.currentUser = currentUser;
-    }
-
-    public List<Trip> findAll() {
-        return repository.findAllByOwnerIdOrderByCreatedAtDesc(currentUser.requireCurrentUser().getId());
-    }
-
-    public Trip findById(UUID id) {
-        return repository.findByIdAndOwnerId(id, currentUser.requireCurrentUser().getId())
-                .orElseThrow(() -> new TripNotFoundException(id));
-    }
-
-    @Transactional
-    public Trip create(TripRequest request) {
-        if (request.startDate() != null && request.endDate() != null
-                && request.endDate().isBefore(request.startDate())) {
-            throw new IllegalArgumentException("Trip end date must be on or after its start date.");
-        }
-        return repository.save(new Trip(request.name(), request.primaryDestination(),
-                request.startDate(), request.endDate(), currentUser.requireCurrentUser()));
-    }
+ private final TripRepositoryPort repository;private final CurrentUserService currentUser;
+ public TripService(TripRepositoryPort repository,CurrentUserService currentUser){this.repository=repository;this.currentUser=currentUser;}
+ @Transactional(readOnly=true) public List<TripResponse> findAll(){return repository.findAllByOwnerId(currentUser.requireCurrentUser().getId()).stream().map(TripResponse::from).toList();}
+ @Transactional(readOnly=true) public TripResponse findById(UUID id){return TripResponse.from(requireOwnedTrip(id));}
+ @Transactional(readOnly=true) public com.example.travelcompanion.domain.trip.Trip requireOwnedTrip(UUID id){return repository.findByIdAndOwnerId(id,currentUser.requireCurrentUser().getId()).orElseThrow(()->new TripNotFoundException(id));}
+ @Transactional public TripResponse create(TripRequest request){Trip planned=Trip.plan(request.name(),new Destination(request.primaryDestination()),request.startDate(),request.endDate());return TripResponse.from(repository.save(planned,currentUser.requireCurrentUser().getId()));}
 }

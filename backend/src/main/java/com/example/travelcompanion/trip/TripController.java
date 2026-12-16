@@ -14,14 +14,14 @@ public class TripController {
     public TripController(TripService service) { this.service = service; }
 
     @GetMapping
-    public List<Trip> getTrips() { return service.findAll(); }
+    public List<TripResponse> getTrips() { return service.findAll(); }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Trip createTrip(@Valid @RequestBody TripRequest request) {
+    public TripResponse createTrip(@Valid @RequestBody TripRequest request) {
         return service.create(request);
     }
 
     @GetMapping("/{tripId}")
-    public Trip getTrip(@PathVariable UUID tripId) { return service.findById(tripId); }
+    public TripResponse getTrip(@PathVariable UUID tripId) { return service.findById(tripId); }
 }

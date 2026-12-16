@@ -12,12 +12,12 @@ public class BriefingController {
     public BriefingController(BriefingService service) { this.service = service; }
 
     @GetMapping("/latest")
-    public Briefing latest(@PathVariable UUID tripId) { return service.latest(tripId); }
+    public BriefingResponse latest(@PathVariable UUID tripId) { return service.latest(tripId); }
 
     @PostMapping("/generate")
     @ResponseStatus(HttpStatus.CREATED)
-    public Briefing generate(@PathVariable UUID tripId,
-                             @RequestParam(required = false) String date) {
+    public BriefingResponse generate(@PathVariable UUID tripId,
+                                     @RequestParam(required = false) String date) {
         LocalDate briefingDate = (date == null || date.isBlank()) ? LocalDate.now() : LocalDate.parse(date);
         return service.generatePlaceholder(tripId, briefingDate);
     }

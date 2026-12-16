@@ -171,3 +171,14 @@ The frontend currently runs separately through Vite. Serving the compiled UI fro
 3. Real weather, Maps/Places/Routes, and flight-status clients.
 4. Microsoft Outlook adapter.
 5. Durable scheduler, push notifications, and cloud deployment.
+
+## Backend architecture
+
+The trip, reservation, and briefing workflows use explicit domain and persistence boundaries:
+
+- **API/presentation:** controllers, request validation, and response records define the HTTP contract. JPA entities are never returned from controllers.
+- **Application orchestration:** feature services coordinate authorization, transactions, and domain/repository calls. They do not contain the domain's field-level invariants.
+- **Domain:** plain Java aggregates and repository ports live under `domain/`. They have no Spring, Hibernate/JPA, or Jackson dependencies. Trip owns rename, destination-change, and rescheduling behavior; value objects enforce destination/date invariants. Reservation owns temporal consistency and schedule queries. Briefing owns content/status transitions.
+- **Infrastructure/persistence:** JPA entities, Spring Data repositories, and adapters live under `infrastructure/persistence/`. Adapters translate between domain aggregates and database entities and implement the domain repository ports.
+
+The dependency direction is inward: application services depend on domain ports; infrastructure implements those ports. The domain does not know that PostgreSQL, Hibernate, or Spring exists. Existing table names and column mappings are retained, so this refactor does not require a schema migration.

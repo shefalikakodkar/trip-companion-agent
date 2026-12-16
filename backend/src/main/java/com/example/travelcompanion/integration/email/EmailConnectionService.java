@@ -53,7 +53,7 @@ public class EmailConnectionService {
     }
 
     public List<EmailMessage> findTravelMessages(UUID tripId) {
-        var trip = trips.findById(tripId);
+        var trip = trips.requireOwnedTrip(tripId);
         List<EmailConnection> userConnections = connections.findAllByUserIdOrderByConnectedAtDesc(
                 currentUser.requireCurrentUser().getId());
         if (userConnections.isEmpty()) throw new IllegalStateException("Connect an email account before searching messages.");
@@ -61,7 +61,7 @@ public class EmailConnectionService {
         for (EmailConnection connection : userConnections) {
             String token = tokenCipher.decrypt(connection.getEncryptedRefreshToken());
             messages.addAll(providers.get(connection.getProviderId())
-                    .searchMessages(token, new EmailSearchCriteria(trip.getPrimaryDestination(), 50)));
+                    .searchMessages(token, new EmailSearchCriteria(trip.destination().value(), 50)));
         }
         return messages;
     }

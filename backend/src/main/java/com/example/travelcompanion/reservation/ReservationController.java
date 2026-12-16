@@ -14,14 +14,14 @@ public class ReservationController {
     public ReservationController(ReservationService service) { this.service = service; }
 
     @GetMapping
-    public List<Reservation> getReservations(@PathVariable UUID tripId) {
+    public List<ReservationResponse> getReservations(@PathVariable UUID tripId) {
         return service.findForTrip(tripId);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Reservation create(@PathVariable UUID tripId,
-                              @Valid @RequestBody ReservationRequest request) {
+    public ReservationResponse create(@PathVariable UUID tripId,
+                                      @Valid @RequestBody ReservationRequest request) {
         return service.create(tripId, request);
     }
 }
