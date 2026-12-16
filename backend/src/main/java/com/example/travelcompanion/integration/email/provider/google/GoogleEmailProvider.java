@@ -35,14 +35,14 @@ public class GoogleEmailProvider implements EmailProvider {
     public GoogleEmailProvider(
             @Value("${app.gmail.client-id:}") String clientId,
             @Value("${app.gmail.client-secret:}") String clientSecret,
-            @Value("${app.gmail.redirect-uri:http://localhost:8080/api/integrations/gmail/callback}") String redirectUri) {
+            @Value("${app.gmail.redirect-uri:http://localhost:8080/api/integrations/email/google/callback}") String redirectUri) {
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.redirectUri = redirectUri;
     }
 
     @Override
-    public EmailProviderType getType() { return EmailProviderType.GOOGLE; }
+    public String providerId() { return "google"; }
 
     @Override
     public URI createAuthorizationUri(HttpSession session) {
