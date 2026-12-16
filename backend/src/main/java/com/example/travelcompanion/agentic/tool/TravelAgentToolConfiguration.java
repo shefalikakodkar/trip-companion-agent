@@ -15,10 +15,10 @@ public class TravelAgentToolConfiguration {
     AgentTool searchTravelEmailsTool(ObjectProvider<EmailSearchCapability> provider) {
         return new ConfiguredAgentTool("search_travel_emails",
                 "Search the authenticated user's connected email accounts for travel-related messages.",
-                schema(Map.of("query", stringField("Focused email search query")), List.of("query")),
+                schema(Map.of("destination", stringField("Destination to search for in travel emails")), List.of("destination")),
                 (args, context) -> provider.getIfAvailable() == null
                         ? unavailable("Email search")
-                        : provider.getObject().search(context.authenticatedUserId(), string(args, "query")));
+                        : provider.getObject().search(context.authenticatedUserId(), string(args, "destination")));
     }
 
     @Bean
