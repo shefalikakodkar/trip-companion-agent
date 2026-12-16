@@ -174,11 +174,109 @@ The frontend currently runs separately through Vite. Serving the compiled UI fro
 
 ## Backend architecture
 
-The trip, reservation, and briefing workflows use explicit domain and persistence boundaries:
+The backend separates HTTP concerns, use-case orchestration, business behavior, and external-system/persistence details. The Trip, Reservation, and Briefing workflows follow these boundaries.
 
-- **API/presentation:** controllers, request validation, and response records define the HTTP contract. JPA entities are never returned from controllers.
-- **Application orchestration:** feature services coordinate authorization, transactions, and domain/repository calls. They do not contain the domain's field-level invariants.
-- **Domain:** plain Java aggregates and repository ports live under `domain/`. They have no Spring, Hibernate/JPA, or Jackson dependencies. Trip owns rename, destination-change, and rescheduling behavior; value objects enforce destination/date invariants. Reservation owns temporal consistency and schedule queries. Briefing owns content/status transitions.
-- **Infrastructure/persistence:** JPA entities, Spring Data repositories, and adapters live under `infrastructure/persistence/`. Adapters translate between domain aggregates and database entities and implement the domain repository ports.
+### High-level control flow
 
-The dependency direction is inward: application services depend on domain ports; infrastructure implements those ports. The domain does not know that PostgreSQL, Hibernate, or Spring exists. Existing table names and column mappings are retained, so this refactor does not require a schema migration.
+The diagram shows the runtime request path from the browser to the database and back. The solid arrows represent calls/data flow; the dashed arrows represent dependency direction (the application/domain define abstractions, while infrastructure supplies implementations).
+
+```mermaid
+flowchart TB
+    subgraph CLIENT["Client"]
+        UI["React + TypeScript UI"]
+    end
+
+    subgraph API["API / Presentation"]
+        CTRL["REST Controllers"]
+        REQ["Request models + validation"]
+        RESP["Response DTOs"]
+    end
+
+    subgraph APP["Application / Use-case orchestration"]
+        SVC["TripService / ReservationService / BriefingService"]
+        AUTH["Current-user authorization + transaction boundary"]
+    end
+
+    subgraph DOMAIN["Domain / Business rules"]
+        AGG["Trip / Reservation / Briefing aggregates"]
+        VO["Value objects<br/>Destination · TripDates"]
+        PORTS["Repository ports"]
+    end
+
+    subgraph INFRA["Infrastructure / Adapters"]
+        ADAPTER["Persistence adapters<br/>Domain ↔ JPA mapping"]
+        SPRINGDATA["Spring Data repositories"]
+        ENTITY["JPA persistence entities"]
+        EMAILREG["EmailProvider registry"]
+        GMAIL["GoogleEmailProvider"]
+    end
+
+    subgraph EXTERNAL["External systems"]
+        DB[("PostgreSQL")]
+        GAPI["Gmail API"]
+    end
+
+    UI -->|"HTTP request"| CTRL
+    CTRL --> REQ
+    CTRL -->|"invoke use case"| SVC
+    SVC --> AUTH
+    SVC -->|"load / apply behavior / save"| AGG
+    AGG --> VO
+    SVC -->|"uses abstraction"| PORTS
+    PORTS -. "implemented by" .-> ADAPTER
+    ADAPTER -->|"map to persistence model"| ENTITY
+    ADAPTER --> SPRINGDATA
+    SPRINGDATA --> DB
+    DB --> SPRINGDATA
+    SPRINGDATA --> ADAPTER
+    ADAPTER -->|"map to domain model"| SVC
+    SVC -->|"result"| RESP
+    RESP --> CTRL
+    CTRL -->|"HTTP response"| UI
+
+    SVC -->|"email search use case"| EMAILREG
+    EMAILREG --> GMAIL
+    GMAIL --> GAPI
+
+    classDef api fill:#e8f1ff,stroke:#4776b8,color:#17365d
+    classDef app fill:#fff2d9,stroke:#b78328,color:#5b3b08
+    classDef domain fill:#e7f5eb,stroke:#43865a,color:#174b2a
+    classDef infra fill:#f1eafe,stroke:#8060ad,color:#39265d
+    classDef external fill:#f2f2f2,stroke:#777,color:#222
+    class UI,CTRL,REQ,RESP api
+    class SVC,AUTH app
+    class AGG,VO,PORTS domain
+    class ADAPTER,SPRINGDATA,ENTITY,EMAILREG,GMAIL infra
+    class DB,GAPI external
+```
+
+### Responsibilities and boundaries
+
+| Layer | Owns | Must not own |
+|---|---|---|
+| **API / Presentation** | HTTP routes, request validation, authentication entry points, response DTOs, HTTP status and serialization | Business rules, JPA entities, database queries |
+| **Application** | Use-case sequencing, current-user authorization, transaction boundaries, coordination of domain objects and ports | Domain invariants or persistence mapping |
+| **Domain** | Business state, invariants, lifecycle behavior, value objects, repository abstractions | Spring, Hibernate/JPA, Jackson, HTTP, SQL |
+| **Infrastructure / Persistence** | JPA entities, Spring Data repositories, adapter implementations, domain/entity mapping, external provider integrations | Business policy that belongs in domain objects |
+
+### Request lifecycle
+
+1. The **React UI** sends an HTTP request to a controller.
+2. The **controller** validates/maps the request and invokes the relevant application service. It returns a response DTO, never a JPA entity.
+3. The **application service** establishes the use-case transaction and checks the signed-in user's authorization for the requested resource.
+4. The service loads a domain aggregate through a **repository port** and invokes behavior on that aggregate. The aggregate and its value objects enforce business invariants.
+5. When persistence is needed, the **infrastructure adapter** implements the repository port, maps the domain object to a JPA entity, and delegates database access to Spring Data.
+6. The result is mapped back to a domain object. The application service returns the use-case result; the controller maps it to a response DTO and sends the HTTP response.
+
+Email search follows the same separation principle but uses a provider abstraction: application workflows use the provider registry/contract, and the Gmail adapter owns Google-specific authorization and API calls. A future provider should be added as another adapter rather than adding provider-specific branches to shared trip workflows.
+
+### Dependency rule
+
+Dependencies point inward toward the domain abstractions:
+
+- API code invokes application use cases.
+- Application services depend on domain models and repository/provider contracts.
+- Infrastructure depends on those contracts and implements them.
+- Domain code has no knowledge of the database, web framework, or concrete provider.
+
+This keeps business behavior testable without Spring or a database, prevents persistence details from leaking into HTTP responses, and allows infrastructure implementations to change without rewriting domain rules. Existing database table names and column mappings are retained; this architecture refactor does not require a schema migration.
