@@ -1,5 +1,7 @@
 package com.example.travelcompanion.trip;
 
+import com.example.travelcompanion.domain.trip.Destination;
+import com.example.travelcompanion.domain.trip.Trip;
 import com.example.travelcompanion.user.CurrentUserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,19 +29,16 @@ public class TripService {
     }
 
     @Transactional(readOnly = true)
-    public Trip requireOwnedTrip(UUID id) {
+    public com.example.travelcompanion.trip.Trip requireOwnedTrip(UUID id) {
         return repository.findByIdAndOwnerId(id, currentUser.requireCurrentUser().getId())
                 .orElseThrow(() -> new TripNotFoundException(id));
     }
 
     @Transactional
     public TripResponse create(TripRequest request) {
-        if (request.startDate() != null && request.endDate() != null
-                && request.endDate().isBefore(request.startDate())) {
-            throw new IllegalArgumentException("Trip end date must be on or after its start date.");
-        }
-        Trip saved = repository.save(new Trip(request.name(), request.primaryDestination(),
-                request.startDate(), request.endDate(), currentUser.requireCurrentUser()));
-        return TripResponse.from(saved);
+        Trip plannedTrip = Trip.plan(request.name(), new Destination(request.primaryDestination()),
+                request.startDate(), request.endDate());
+        var saved = repository.save(TripDomainMapper.toNewEntity(plannedTrip, currentUser.requireCurrentUser()));
+        return TripResponse.from(TripDomainMapper.toDomain(saved));
     }
 }
