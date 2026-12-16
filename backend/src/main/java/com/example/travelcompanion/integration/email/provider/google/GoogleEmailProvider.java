@@ -21,7 +21,7 @@ import java.util.List;
 /** Google/Gmail adapter. All Google API and OAuth details stay inside this class. */
 @Component
 public class GoogleEmailProvider implements EmailProvider {
-    private static final String STATE_SESSION_KEY = "email_oauth_state_GOOGLE";
+    private static final String STATE_SESSION_KEY = "email_oauth_state_google";
     private static final String GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
     private static final String TRAVEL_TERMS =
             "{\"flight confirmation\" \"e-ticket\" \"hotel reservation\" \"booking confirmation\" itinerary \"reservation confirmation\"}";
@@ -33,9 +33,9 @@ public class GoogleEmailProvider implements EmailProvider {
     private final SecureRandom secureRandom = new SecureRandom();
 
     public GoogleEmailProvider(
-            @Value("${app.gmail.client-id:}") String clientId,
-            @Value("${app.gmail.client-secret:}") String clientSecret,
-            @Value("${app.gmail.redirect-uri:http://localhost:8080/api/integrations/email/google/callback}") String redirectUri) {
+            @Value("${app.email.client-id:}") String clientId,
+            @Value("${app.email.client-secret:}") String clientSecret,
+            @Value("${app.email.redirect-uri:http://localhost:8080/api/integrations/email/google/callback}") String redirectUri) {
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.redirectUri = redirectUri;
