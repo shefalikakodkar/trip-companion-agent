@@ -1,6 +1,6 @@
 # Travel Companion
 
-A local-first Java travel companion prototype. The first Gmail OAuth and travel-email discovery flow is implemented; reservation extraction, live flight status, weather, maps, and LLM integrations are still in progress.
+A local-first Java travel companion prototype. The email integration framework is implemented with Google/Gmail as its first provider; reservation extraction, live flight status, weather, maps, and LLM integrations are still in progress.
 
 ## Stack
 - Java 25
@@ -61,30 +61,30 @@ For the first iteration, run the UI with Vite. Later we will add a frontend buil
 - `GET /api/trips/{tripId}`
 - `GET /api/trips/{tripId}/reservations`
 - `POST /api/trips/{tripId}/reservations`
-- `GET /api/integrations/gmail/status`
-- `GET /api/integrations/gmail/authorize`
-- `GET /api/integrations/gmail/callback`
-- `GET /api/integrations/gmail/messages?tripId={tripId}` (up to 50 destination-matching travel emails; metadata/snippets only)
+- `GET /api/integrations/email/status`
+- `GET /api/integrations/email/google/authorize`
+- `GET /api/integrations/email/google/callback`
+- `GET /api/integrations/email/messages?tripId={tripId}` (up to 50 destination-matching travel emails; metadata/snippets only)
 - `GET /api/trips/{tripId}/briefings/latest`
 - `POST /api/trips/{tripId}/briefings/generate` (currently a clearly-labelled placeholder briefing)
 - `GET /actuator/health`
 
 Trip dates use ISO `YYYY-MM-DD` values and are stored as nullable PostgreSQL `DATE` columns. Either date may be supplied independently. When both dates are present, the API rejects an end date earlier than the start date.
 
-## Gmail OAuth prototype
+## Email provider architecture and Google OAuth prototype
 
-The Gmail connector uses Google's OAuth 2.0 web-server flow and requests only the read-only scope:
+The Google email adapter uses Google's OAuth 2.0 web-server flow and requests only the read-only scope:
 `https://www.googleapis.com/auth/gmail.readonly`.
 
 Configure these environment variables for the backend (never commit real values):
 
 - `GOOGLE_CLIENT_ID`: OAuth Web application client ID.
 - `GOOGLE_CLIENT_SECRET`: OAuth Web application client secret.
-- `GOOGLE_REDIRECT_URI`: must exactly match the redirect URI configured in Google Cloud; default is `http://localhost:8080/api/integrations/gmail/callback`.
-- `GMAIL_TOKEN_ENCRYPTION_KEY`: Base64-encoded 32-byte key used to encrypt the refresh token at rest. Generate one with `openssl rand -base64 32`.
+- `GOOGLE_REDIRECT_URI`: must exactly match the redirect URI configured in Google Cloud; default is `http://localhost:8080/api/integrations/email/google/callback`.
+- `EMAIL_TOKEN_ENCRYPTION_KEY`: Base64-encoded 32-byte key used to encrypt the refresh token at rest. Generate one with `openssl rand -base64 32`.
 - `FRONTEND_URL`: frontend callback destination; defaults to `http://localhost:5173/`.
 
-The backend stores the encrypted refresh token in PostgreSQL. The access token is refreshed server-side and is never sent to the browser. The initial UI milestone can connect one Gmail mailbox and search for destination-related travel emails for the selected trip.
+The provider-neutral email connection service stores encrypted refresh tokens in PostgreSQL. Providers implement the `EmailProvider` contract and register themselves by a stable provider id; adding another provider does not require changing the registry or shared email workflows. The current implementation intentionally includes only the Google adapter. The access token is refreshed server-side and is never sent to the browser. The initial UI milestone can connect one Google mailbox and search for destination-related travel emails for the selected trip.
 
 Google Cloud setup:
 1. Enable Gmail API.
