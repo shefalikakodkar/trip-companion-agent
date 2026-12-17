@@ -2,9 +2,8 @@ name: Verify Travel Companion
 
 on:
   pull_request:
-    branches: [main]
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "split/**", "fix/**", "test/**", "docs/**"]
 
 jobs:
   backend:
