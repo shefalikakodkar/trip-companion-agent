@@ -1,53 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
 import { apiFetch } from './api'
 
-type Trip = {
-  id: string
-  name: string
-  primaryDestination: string
-  startDate: string | null
-  endDate: string | null
-}
-type Briefing = { content: string; status: string; briefingDate: string }
+type AuthStatus = { authenticated: boolean; email?: string; name?: string }
 type EmailAccount = { id: string; provider: string; emailAddress: string; connectedAt: string }
 type EmailStatus = { connected: boolean; accounts?: EmailAccount[] }
-type AuthStatus = { authenticated: boolean; email?: string; name?: string }
-type EmailMessage = { providerMessageId: string; subject: string; sender: string; receivedAt: string | null; snippet: string }
+type ChatMessage = { id: number; role: 'user' | 'assistant'; content: string }
+type Trip = { id: string; name: string; primaryDestination: string; startDate: string | null; endDate: string | null }
+type Briefing = { content: string; status: string; briefingDate: string }
 
-function formatTripDates(trip: Trip): string {
-  if (trip.startDate && trip.endDate) return `${trip.startDate} – ${trip.endDate}`
-  if (trip.startDate) return `From ${trip.startDate}`
-  if (trip.endDate) return `Until ${trip.endDate}`
-  return 'Dates not set'
-}
+const suggestions = ['What upcoming trips can you find in my email?', 'Look for my flight and hotel confirmations.', 'Help me prepare for my next trip.']
 
 export default function App() {
   const [auth, setAuth] = useState<AuthStatus | null>(null)
   const [authError, setAuthError] = useState('')
-  const [trips, setTrips] = useState<Trip[]>([])
-  const [selected, setSelected] = useState('')
-  const [briefing, setBriefing] = useState<Briefing | null>(null)
-  const [error, setError] = useState('')
-  const [name, setName] = useState('San Francisco trip')
-  const [destination, setDestination] = useState('San Francisco')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const [busy, setBusy] = useState(false)
   const [emailStatus, setEmailStatus] = useState<EmailStatus>({ connected: false })
-  const [emailMessages, setEmailMessages] = useState<EmailMessage[]>([])
-  const [emailBusy, setEmailBusy] = useState(false)
   const [emailError, setEmailError] = useState('')
-
-  async function loadTrips() {
-    try {
-      const response = await fetch('/api/trips')
-      if (!response.ok) throw new Error('Backend did not respond. Is Spring Boot running?')
-      const data: Trip[] = await response.json()
-      setTrips(data)
-      if (!selected && data.length) setSelected(data[0].id)
-      setError('')
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not load trips') }
-  }
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [trips, setTrips] = useState<Trip[]>([])
+  const [briefing, setBriefing] = useState<Briefing | null>(null)
+  const [briefingBusy, setBriefingBusy] = useState(false)
+  const [briefingError, setBriefingError] = useState('')
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [chatError, setChatError] = useState('')
+  const nextId = useRef(1)
+  const bottomRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     fetch('/api/auth/me')
@@ -55,64 +33,57 @@ export default function App() {
       .then((data: AuthStatus) => {
         setAuth(data)
         if (data.authenticated) {
-          void loadTrips()
+          void loadDailyBriefing()
           fetch('/api/integrations/email/status')
-            .then(r => r.ok ? r.json() : { connected: false, accounts: [] })
-            .then((status: EmailStatus) => setEmailStatus(status))
-            .catch(() => setEmailStatus({ connected: false, accounts: [] }))
+          .then(r => r.ok ? r.json() : { connected: false, accounts: [] })
+          .then((status: EmailStatus) => setEmailStatus(status))
+          .catch(() => setEmailStatus({ connected: false, accounts: [] }))
         }
       })
-      .catch(e => {
-        setAuthError(e instanceof Error ? e.message : 'Could not check sign-in status')
-        setAuth({ authenticated: false })
-      })
-    const emailResult = new URLSearchParams(window.location.search).get('email')
-    if (emailResult === 'connected') window.history.replaceState({}, document.title, window.location.pathname)
-    else if (emailResult === 'error') {
+      .catch(e => { setAuthError(e instanceof Error ? e.message : 'Could not check sign-in status'); setAuth({ authenticated: false }) })
+
+    const result = new URLSearchParams(window.location.search).get('email')
+    if (result === 'connected') window.history.replaceState({}, document.title, window.location.pathname)
+    else if (result === 'error') {
       setEmailError('Google authorization was cancelled or could not be completed. Try connecting Gmail again.')
       window.history.replaceState({}, document.title, window.location.pathname)
     }
   }, [])
-  useEffect(() => {
-    if (!selected) { setBriefing(null); return }
-    fetch(`/api/trips/${selected}/briefings/latest`)
-      .then(r => r.ok ? r.json() : null)
-      .then((data: Briefing | null) => setBriefing(data))
-      .catch(() => setBriefing(null))
-  }, [selected])
 
-  async function createTrip(e: React.FormEvent) {
-    e.preventDefault()
-    setError('')
-    if (startDate && endDate && endDate < startDate) {
-      setError('Trip end date must be on or after its start date.')
-      return
-    }
-    setBusy(true)
+  useEffect(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), [messages, busy])
+
+  async function loadDailyBriefing() {
+    setBriefingError('')
     try {
-      const response = await apiFetch('/api/trips', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name,
-          primaryDestination: destination,
-          startDate: startDate || null,
-          endDate: endDate || null
-        })
-      })
-      if (!response.ok) {
-        const payload = await response.json().catch(() => null)
-        throw new Error(payload?.error ?? payload?.detail ?? 'Could not create trip. Check the trip details and try again.')
-      }
-      const trip: Trip = await response.json()
-      await loadTrips()
-      setSelected(trip.id)
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not create trip') }
-    finally { setBusy(false) }
+      const response = await fetch('/api/trips')
+      if (!response.ok) throw new Error('Could not discover your trips yet.')
+      const data: Trip[] = await response.json()
+      setTrips(data)
+      const today = new Date().toISOString().slice(0, 10)
+      const relevant = data.filter(t => (!t.endDate || t.endDate >= today))
+        .sort((a, b) => Number(!!b.startDate && b.startDate <= today) - Number(!!a.startDate && a.startDate <= today)
+          || (a.startDate ?? '9999').localeCompare(b.startDate ?? '9999'))
+      if (!relevant.length) { setBriefing(null); return }
+      const latest = await fetch(`/api/trips/${relevant[0].id}/briefings/latest`)
+      setBriefing(latest.ok ? await latest.json() : null)
+    } catch (e) {
+      setBriefingError(e instanceof Error ? e.message : 'Could not load your daily briefing.')
+    }
   }
 
-  async function logout() {
-    await apiFetch('/logout', { method: 'POST' })
-    window.location.assign('/')
+  async function refreshBriefing() {
+    const today = new Date().toISOString().slice(0, 10)
+    const trip = trips.filter(t => !t.endDate || t.endDate >= today)
+      .sort((a, b) => Number(!!b.startDate && b.startDate <= today) - Number(!!a.startDate && a.startDate <= today)
+        || (a.startDate ?? '9999').localeCompare(b.startDate ?? '9999'))[0]
+    if (!trip) { setBriefingError('No upcoming or active trip was found in your saved trips. Ask the assistant to search your Gmail for bookings.'); return }
+    setBriefingBusy(true); setBriefingError('')
+    try {
+      const response = await apiFetch(`/api/trips/${trip.id}/briefings/generate`, { method: 'POST' })
+      if (!response.ok) throw new Error('Could not generate the briefing.')
+      setBriefing(await response.json())
+    } catch (e) { setBriefingError(e instanceof Error ? e.message : 'Could not generate the briefing.') }
+    finally { setBriefingBusy(false) }
   }
 
   async function connectEmail() {
@@ -120,126 +91,111 @@ export default function App() {
     try {
       const response = await fetch('/api/integrations/email/google/authorize')
       const payload = await response.json()
-      if (!response.ok || !payload.authorizationUrl) {
-        throw new Error(payload.error ?? 'Could not start Google authorization. Check the backend OAuth configuration.')
-      }
+      if (!response.ok || !payload.authorizationUrl) throw new Error(payload.error ?? 'Could not start Google authorization. Check the backend OAuth configuration.')
       window.location.assign(payload.authorizationUrl)
-    } catch (e) {
-      setEmailError(e instanceof Error ? e.message : 'Could not connect email account')
-    }
+    } catch (e) { setEmailError(e instanceof Error ? e.message : 'Could not connect Gmail') }
   }
 
-  async function findTripEmails() {
-    if (!selected) return
-    setEmailBusy(true)
-    setEmailError('')
-    try {
-      const response = await fetch(`/api/integrations/email/messages?tripId=${encodeURIComponent(selected)}`)
-      const payload = await response.json()
-      if (!response.ok) throw new Error(payload.error ?? 'Could not search email messages')
-      setEmailMessages(payload as EmailMessage[])
-    } catch (e) {
-      setEmailError(e instanceof Error ? e.message : 'Could not search Gmail messages')
-    } finally {
-      setEmailBusy(false)
-    }
+  async function logout() {
+    await apiFetch('/logout', { method: 'POST' })
+    window.location.assign('/')
   }
 
-  async function generateBriefing() {
-    if (!selected) return
+  async function sendMessage(event?: FormEvent) {
+    event?.preventDefault()
+    const prompt = draft.trim()
+    if (!prompt || busy) return
+    const prior = messages.slice(-10)
+    const current: ChatMessage = { id: nextId.current++, role: 'user', content: prompt }
+    setMessages(items => [...items, current])
+    setDraft('')
+    setChatError('')
     setBusy(true)
+    const conversation = [...prior, current].map(m => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`).join('\n\n')
     try {
-      const response = await apiFetch(`/api/trips/${selected}/briefings/generate`, { method: 'POST' })
-      if (!response.ok) throw new Error('Could not generate briefing')
-      setBriefing(await response.json())
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not generate briefing') }
+      const response = await apiFetch('/api/assistant/chat', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: conversation })
+      })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error ?? (response.status === 503
+        ? 'The AI model is not configured yet. Connect a model provider such as Ollama to enable responses.'
+        : 'The assistant could not process that request. Please try again.'))
+      setMessages(items => [...items, { id: nextId.current++, role: 'assistant', content: payload.message || 'I could not generate a response. Please try again.' }])
+    } catch (e) { setChatError(e instanceof Error ? e.message : 'Could not reach the assistant') }
     finally { setBusy(false) }
   }
 
-  const trip = trips.find(t => t.id === selected)
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendMessage() }
+  }
 
-  if (auth === null) return <main className="shell"><section className="panel"><h2>Loading Travel Companion…</h2><p>Checking your sign-in status.</p></section></main>
-  if (!auth.authenticated) return <main className="shell">
-    <header className="topbar"><div className="brand"><div className="logo">✈</div><div><h1>Travel Companion</h1><p>Your household travel assistant</p></div></div></header>
-    <section className="hero"><div><p className="eyebrow">WELCOME</p><h2>Your trips, all in one place.</h2><p className="muted">Sign in securely with Google to create trips and connect one or more Gmail accounts.</p></div><div className="hero-icon">⌁</div></section>
-    <section className="panel create-form"><h3>Get started</h3><p>Google sign-in creates your private Travel Companion profile. You can separately authorize Gmail read-only access and connect additional Google mailboxes later.</p>
+  if (auth === null) return <main className="shell"><section className="loading-panel">Loading Travel Companion…</section></main>
+  if (!auth.authenticated) return <main className="shell auth-shell">
+    <header className="topbar"><div className="brand"><div className="logo">✈</div><div><h1>Travel Companion</h1><p>Your personal travel assistant</p></div></div></header>
+    <section className="signin-panel"><div className="assistant-mark">✦</div><p className="eyebrow">YOUR TRAVEL ASSISTANT</p>
+      <h2>Where would you like to go?</h2><p>Sign in to ask questions about your trips, find travel confirmations in Gmail, and get help preparing for your next journey.</p>
       {authError && <div className="error" role="alert">{authError}</div>}
       <button onClick={() => window.location.assign('/oauth2/authorization/google')}>Continue with Google</button>
-      <p className="muted">Your Google password is handled by Google. Trip Companion never sees it.</p>
+      <small>Your Google password is handled by Google. Trip Companion never sees it.</small>
     </section>
   </main>
 
-  return <main className="shell">
+  return <main className="app-shell">
     <header className="topbar">
-      <div className="brand"><div className="logo">✈</div><div><h1>Travel Companion</h1><p>Your household travel assistant</p></div></div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}><span className="local-pill"><i /> {auth.name ?? auth.email}</span><button className="secondary" onClick={logout}>Sign out</button></div>
+      <div className="brand"><div className="logo">✈</div><div><h1>Travel Companion</h1><p>Your personal travel assistant</p></div></div>
+      <div className="account-actions"><span className="local-pill"><i />{auth.name ?? auth.email}</span>
+        <button className={emailStatus.connected ? 'gmail-button connected-button' : 'gmail-button'} onClick={connectEmail}>
+          {emailStatus.connected ? `Gmail · ${emailStatus.accounts?.length ?? 0} connected` : 'Connect Gmail'}
+        </button>
+        <button className="signout-button" onClick={logout}>Sign out</button>
+      </div>
     </header>
 
-    <section className="hero">
-      <div>
-        <p className="eyebrow">UPCOMING TRIP</p>
-        <h2>{trip?.primaryDestination ?? 'Your next adventure'}</h2>
-        <p className="muted">{trip ? `${trip.name} · ${formatTripDates(trip)}` : 'Create your first trip to get started.'}</p>
+    <section className="briefing-panel" aria-label="Daily travel briefing">
+      <div className="briefing-heading"><div><p className="eyebrow">PROACTIVE GUIDANCE</p><h2>Your daily travel briefing</h2></div>
+        <button className="briefing-refresh" onClick={refreshBriefing} disabled={briefingBusy || trips.length === 0}>{briefingBusy ? 'Refreshing…' : 'Refresh briefing'}</button>
       </div>
-      <div className="hero-icon">⌁</div>
+      {briefing ? <><p className="briefing-date">Latest briefing · {briefing.briefingDate}</p><div className="briefing-content">{briefing.content}</div></>
+        : <div className="briefing-empty"><strong>{trips.length ? 'No briefing yet for your next trip.' : 'Your travel picture is coming together.'}</strong>
+          <p>{trips.length ? 'Refresh to generate a briefing for your active or next upcoming saved trip.' : 'Connect Gmail, then ask the assistant to find your bookings. As trip discovery evolves, this space will surface what needs your attention today.'}</p>
+        </div>}
+      {briefingError && <div className="error" role="alert">{briefingError}</div>}
     </section>
 
-    {error && <div className="error" role="alert">{error}</div>}
+    <section className="chat-layout">
+      <div className="chat-heading"><div className="assistant-mark">✦</div><div>
+        <p className="eyebrow">TRAVEL COMPANION</p><h2>How can I help with your travels?</h2>
+        <p>Ask me to find bookings, understand your itinerary, or help you prepare for a trip.</p>
+      </div></div>
 
-    <section className="stats">
-      <article className="stat"><span>Trips</span><strong>{trips.length}</strong></article>
-      <article className="stat"><span>Reservations</span><strong>—</strong><small>Next milestone</small></article>
-      <article className="stat"><span>Gmail accounts</span><strong>{emailStatus.accounts?.length ?? 0}</strong><small>Connected to your profile</small></article>
-      <article className="stat"><span>Trip alerts</span><strong>—</strong><small>Monitoring not enabled</small></article>
-    </section>
-
-    <div className="columns">
-      <section className="panel">
-        <div className="panel-heading"><div><p className="eyebrow">YOUR TRIPS</p><h3>Trip workspace</h3></div></div>
-        {trips.length > 0 && <select value={selected} onChange={e => setSelected(e.target.value)} aria-label="Select a trip">{trips.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
-        <form onSubmit={createTrip} className="create-form">
-          <h4>Create a trip</h4>
-          <label>Trip name<input value={name} onChange={e => setName(e.target.value)} required /></label>
-          <label>Primary destination<input value={destination} onChange={e => setDestination(e.target.value)} required /></label>
-          <label>Start date<input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} /></label>
-          <label>End date<input type="date" value={endDate} min={startDate || undefined} onChange={e => setEndDate(e.target.value)} /></label>
-          <button disabled={busy}>Create trip</button>
+      <section className="chat-panel" aria-label="Conversation with Travel Companion">
+        <div className="message-list" aria-live="polite">
+          {messages.length === 0 ? <div className="welcome-state"><div className="welcome-icon">✈</div>
+            <h3>Let's plan your next journey.</h3>
+            <p>I can look through the travel emails in your connected Gmail account and help you make sense of your plans.</p>
+            <div className="suggestions">{suggestions.map(s => <button key={s} className="suggestion" onClick={() => setDraft(s)}>{s}<span>↗</span></button>)}</div>
+          </div> : messages.map(message => <article key={message.id} className={`message-row ${message.role}`}>
+            <div className="message-avatar">{message.role === 'assistant' ? '✦' : (auth.name?.[0] ?? 'Y').toUpperCase()}</div>
+            <div className="message-bubble"><span className="message-author">{message.role === 'assistant' ? 'Travel Companion' : 'You'}</span><p>{message.content}</p></div>
+          </article>)}
+          {busy && <div className="message-row assistant"><div className="message-avatar">✦</div><div className="message-bubble"><span className="message-author">Travel Companion</span><p className="thinking"><i /> Thinking through your request…</p></div></div>}
+          <div ref={bottomRef} />
+        </div>
+        {chatError && <div className="error chat-error" role="alert">{chatError}</div>}
+        <form className="composer" onSubmit={sendMessage}>
+          <textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={handleKeyDown}
+            placeholder="Ask anything about your upcoming travel…" rows={2} aria-label="Your message" />
+          <div className="composer-footer"><span>Enter to send · Shift + Enter for a new line</span>
+            <button type="submit" disabled={!draft.trim() || busy} aria-label="Send message">{busy ? '…' : '↑'}</button></div>
         </form>
       </section>
-
-      <section className="panel">
-        <div className="panel-heading"><div><p className="eyebrow">YOUR ASSISTANT</p><h3>Daily briefing</h3></div><span className="tag">Prototype</span></div>
-        {briefing ? <pre className="briefing">{briefing.content}</pre> : <div className="empty"><div className="empty-icon">☼</div><h4>Your daily plan will appear here</h4><p>Once reservations and live data are connected, the agent will summarize what's next, weather, travel time, and reminders.</p></div>}
-        <button className="secondary" disabled={!selected || busy} onClick={generateBriefing}>Generate sample briefing</button>
-      </section>
-    </div>
-
-    <section className="panel integrations">
-      <div className="panel-heading"><div><p className="eyebrow">INTEGRATIONS</p><h3>Connect your travel data</h3></div></div>
-      <div className="integration-grid">
-        <div className="integration">
-          <b>✉</b>
-          <div><strong>Gmail</strong><p>{emailStatus.connected ? emailStatus.accounts?.map(account => account.emailAddress).join(', ') : 'Read-only access to reservation emails'}</p></div>
-          <span className={emailStatus.connected ? 'connected' : 'pending'}>{emailStatus.connected ? (emailStatus.accounts?.length ?? 0) + ' connected' : 'Not connected'}</span>
-        </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
-          <button onClick={connectEmail}>{emailStatus.connected ? 'Connect another Gmail account' : 'Connect Gmail'}</button>
-          {emailStatus.connected && <button className="secondary" onClick={findTripEmails} disabled={!selected || emailBusy}>{emailBusy ? 'Searching email…' : 'Find trip emails across connected accounts'}</button>}
-        </div>
-        {emailError && <div className="error" role="alert" style={{ marginTop: 12 }}>{emailError}</div>}
-        {emailMessages.length > 0 && <div style={{ marginTop: 18 }}>
-          <h4>Travel-related emails ({emailMessages.length})</h4>
-          {emailMessages.map(message => <article key={message.providerMessageId} style={{ padding: '12px 0', borderTop: '1px solid #e5e7eb' }}>
-            <strong>{message.subject || '(No subject)'}</strong>
-            <p style={{ margin: '4px 0', fontSize: 13 }}>{message.sender}{message.receivedAt ? ` · ${new Date(message.receivedAt).toLocaleString()}` : ''}</p>
-            <p style={{ margin: 0, fontSize: 13, opacity: 0.75 }}>{message.snippet}</p>
-          </article>)}
-        </div>}
-        <div className="integration"><b>☁</b><div><strong>Weather</strong><p>Forecasts for each destination</p></div><span className="pending">Not connected</span></div>
-        <div className="integration"><b>⌖</b><div><strong>Maps & Places</strong><p>Routes and nearby recommendations</p></div><span className="pending">Not connected</span></div>
-        <div className="integration"><b>✈</b><div><strong>Flight status</strong><p>Schedule and disruption updates</p></div><span className="pending">Not connected</span></div>
+      <div className="chat-footnote"><span>{emailStatus.connected
+        ? `Gmail connected: ${emailStatus.accounts?.map(a => a.emailAddress).join(', ')}`
+        : 'Connect Gmail to let your assistant search your travel confirmations.'}</span>
+        {emailError && <span className="inline-error">{emailError}</span>}
       </div>
     </section>
-    <footer>Travel Companion · Built for your household · Local data stays on this machine for now</footer>
+    <footer>Travel Companion · Your travel information stays private to your account</footer>
   </main>
 }
