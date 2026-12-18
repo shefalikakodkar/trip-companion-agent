@@ -12,7 +12,7 @@ type BriefingSection = { title: string; content: string }
 
 const briefingSectionTitles = ['WEATHER', 'FLIGHT STATUS', 'NEARBY PLACES', 'DIRECTIONS', 'RESERVATIONS']
 function getBriefingSections(content: string): { overview: string; sections: BriefingSection[] } {
-  const lines = content.split('\\n')
+  const lines = content.split('\n')
   const overview: string[] = []
   const sections: BriefingSection[] = []
   let current: BriefingSection | null = null
@@ -21,10 +21,10 @@ function getBriefingSections(content: string): { overview: string; sections: Bri
     if (briefingSectionTitles.includes(title)) {
       current = { title, content: '' }
       sections.push(current)
-    } else if (current) current.content += (current.content ? '\\n' : '') + line
+    } else if (current) current.content += (current.content ? '\n' : '') + line
     else overview.push(line)
   }
-  return { overview: overview.join('\\n').trim(), sections }
+  return { overview: overview.join('\n').trim(), sections }
 }
 
 const suggestions = ['What upcoming trips can you find in my email?', 'Look for my flight and hotel confirmations.', 'Help me prepare for my next trip.']
