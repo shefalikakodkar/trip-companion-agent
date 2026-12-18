@@ -48,8 +48,7 @@ public class BriefingService {
         return briefings.findLatestByTripId(id).map(BriefingResponse::from).orElse(null);
     }
 
-    @Transactional
-    public BriefingResponse generatePlaceholder(UUID id, LocalDate date) {
+    public BriefingResponse generate(UUID id, LocalDate date) {
         Trip trip = trips.requireOwnedTrip(id);
         List<ReservationResponse> items = reservations.findForTrip(id);
         StringBuilder content = new StringBuilder();
