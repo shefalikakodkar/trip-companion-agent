@@ -9,11 +9,13 @@ import org.springframework.web.client.RestClient;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class OpenStreetMapTravelAdapter implements DirectionsCapability, PlacesCapability {
-    private static final String USER_AGENT = "TravelCompanion/0.1 (personal travel assistant)";
+    private static final String USER_AGENT = "TravelCompanion/0.1 (+https://github.com/shefalikakodkar/trip-companion-agent)";
     private static final Map<String, String[]> CATEGORIES = Map.of(
             "restaurants", new String[]{"amenity", "restaurant"},
             "cafes", new String[]{"amenity", "cafe"},
@@ -24,6 +26,8 @@ public class OpenStreetMapTravelAdapter implements DirectionsCapability, PlacesC
     );
 
     private final RestClient client;
+    private final Map<String, JsonNode> geocodeCache = new ConcurrentHashMap<>();
+    private long lastGeocodeRequestMillis;
 
     public OpenStreetMapTravelAdapter(RestClient.Builder builder) {
         this.client = builder.build();
@@ -53,13 +57,14 @@ public class OpenStreetMapTravelAdapter implements DirectionsCapability, PlacesC
         double miles = first.path("distance").asDouble() / 1609.344;
         long minutes = Math.round(first.path("duration").asDouble() / 60);
         return "Driving route from " + origin + " to " + destination + ": about "
-                + String.format("%.1f miles", miles) + " and " + minutes
-                + " minutes. Estimate from OpenStreetMap/OSRM; check live traffic before departure.";
+                + String.format(Locale.ROOT, "%.1f miles", miles) + " and " + minutes
+                + " minutes. Estimate from OSRM; not live traffic. Map data © OpenStreetMap contributors "
+                + "(https://www.openstreetmap.org/copyright). Check traffic before departure.";
     }
 
     @Override
     public String searchNearby(String location, String category) {
-        String normalized = category == null ? "" : category.trim().toLowerCase();
+        String normalized = category == null ? "" : category.trim().toLowerCase(Locale.ROOT);
         String[] tag = CATEGORIES.get(normalized);
         if (tag == null) {
             return "Supported nearby categories are restaurants, cafes, museums, parks, attractions, and hotels.";
@@ -80,7 +85,7 @@ public class OpenStreetMapTravelAdapter implements DirectionsCapability, PlacesC
             return "No nearby " + normalized + " were found around " + location + ".";
         }
         StringBuilder answer = new StringBuilder("Nearby ").append(normalized)
-                .append(" around ").append(location).append(" (OpenStreetMap):");
+                .append(" around ").append(location).append(":");
         int count = 0;
         for (JsonNode element : elements) {
             String name = element.path("tags").path("name").asText("");
@@ -90,10 +95,26 @@ public class OpenStreetMapTravelAdapter implements DirectionsCapability, PlacesC
             if (!address.isBlank()) answer.append(" — ").append(address);
             if (++count == 8) break;
         }
-        return count == 0 ? "No named nearby " + normalized + " were found around " + location + "." : answer.toString();
+        if (count == 0) return "No named nearby " + normalized + " were found around " + location + ".";
+        return answer.append("\nMap data © OpenStreetMap contributors (https://www.openstreetmap.org/copyright).").toString();
     }
 
     private JsonNode geocode(String location) {
+        String key = location.trim().toLowerCase(Locale.ROOT);
+        return geocodeCache.computeIfAbsent(key, this::fetchGeocode);
+    }
+
+    private synchronized JsonNode fetchGeocode(String location) {
+        long waitMillis = 1000 - (System.currentTimeMillis() - lastGeocodeRequestMillis);
+        if (waitMillis > 0) {
+            try {
+                Thread.sleep(waitMillis);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Map lookup was interrupted.", exception);
+            }
+        }
+        lastGeocodeRequestMillis = System.currentTimeMillis();
         JsonNode results = client.get()
                 .uri(uri -> uri.scheme("https").host("nominatim.openstreetmap.org")
                         .path("/search").queryParam("q", location).queryParam("format", "jsonv2")
