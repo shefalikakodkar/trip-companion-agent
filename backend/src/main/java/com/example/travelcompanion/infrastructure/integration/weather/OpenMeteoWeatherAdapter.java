@@ -55,7 +55,7 @@ public class OpenMeteoWeatherAdapter implements WeatherCapability {
         return "Weather for " + placeName + (country.isBlank() ? "" : ", " + country)
                 + " on " + day + ": " + weatherDescription(code)
                 + ", high " + high + "°C, low " + low + "°C, maximum precipitation probability "
-                + rain + "%. Source: Open-Meteo.";
+                + rain + "%. Weather data by Open-Meteo.com (https://open-meteo.com), CC BY 4.0.";
     }
 
     private String value(JsonNode values, int index) {
