@@ -7,6 +7,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -42,12 +43,11 @@ public class OpenStreetMapTravelAdapter implements DirectionsCapability, PlacesC
         JsonNode from = geocode(origin);
         JsonNode to = geocode(destination);
         if (from == null || to == null) return "A route could not be found because an address could not be located.";
+        String coordinates = from.path("lon").asText() + "," + from.path("lat").asText()
+                + ";" + to.path("lon").asText() + "," + to.path("lat").asText();
         JsonNode route = client.get()
-                .uri(uri -> uri.scheme("https").host("router.project-osrm.org")
-                        .path("/route/v1/driving/{coordinates}")
-                        .queryParam("overview", "false").queryParam("steps", "false")
-                        .build(from.path("lon").asText() + "," + from.path("lat").asText()
-                                + ";" + to.path("lon").asText() + "," + to.path("lat").asText()))
+                .uri(URI.create("https://router.project-osrm.org/route/v1/driving/" + coordinates
+                        + "?overview=false&steps=false"))
                 .retrieve().body(JsonNode.class);
         JsonNode routes = route == null ? null : route.path("routes");
         if (routes == null || !routes.isArray() || routes.isEmpty()) {
