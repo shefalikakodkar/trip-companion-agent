@@ -29,8 +29,8 @@ public class OpenStreetMapTravelAdapter implements DirectionsCapability, PlacesC
     private final Map<String, JsonNode> geocodeCache = new ConcurrentHashMap<>();
     private long lastGeocodeRequestMillis;
 
-    public OpenStreetMapTravelAdapter(RestClient.Builder builder) {
-        this.client = builder.build();
+    public OpenStreetMapTravelAdapter() {
+        this.client = RestClient.create();
     }
 
     @Override
