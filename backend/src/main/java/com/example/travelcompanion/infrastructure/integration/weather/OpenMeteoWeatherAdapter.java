@@ -1,7 +1,7 @@
 package com.example.travelcompanion.infrastructure.integration.weather;
 
 import com.example.travelcompanion.service.integration.WeatherCapability;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
