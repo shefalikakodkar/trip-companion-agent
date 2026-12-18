@@ -19,6 +19,6 @@ public class BriefingController {
     public BriefingResponse generate(@PathVariable UUID tripId,
                                      @RequestParam(required = false) String date) {
         LocalDate briefingDate = (date == null || date.isBlank()) ? LocalDate.now() : LocalDate.parse(date);
-        return service.generatePlaceholder(tripId, briefingDate);
+        return service.generate(tripId, briefingDate);
     }
 }
