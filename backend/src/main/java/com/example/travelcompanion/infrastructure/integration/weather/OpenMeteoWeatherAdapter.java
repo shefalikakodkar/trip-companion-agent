@@ -11,8 +11,8 @@ import java.time.LocalDate;
 public class OpenMeteoWeatherAdapter implements WeatherCapability {
     private final RestClient client;
 
-    public OpenMeteoWeatherAdapter(RestClient.Builder builder) {
-        this.client = builder.build();
+    public OpenMeteoWeatherAdapter() {
+        this.client = RestClient.create();
     }
 
     @Override
