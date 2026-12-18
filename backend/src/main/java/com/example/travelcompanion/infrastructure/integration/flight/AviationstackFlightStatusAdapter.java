@@ -24,10 +24,16 @@ public class AviationstackFlightStatusAdapter implements FlightStatusCapability 
         if (accessKey == null || accessKey.isBlank()) {
             return "Flight status is not configured. Add AVIATIONSTACK_ACCESS_KEY to the backend environment.";
         }
+        if (departureDate.isAfter(LocalDate.now())) {
+            return "Upcoming flight schedules are not available on the Aviationstack free plan. "
+                    + "Live status can be checked on the departure date; future schedules require a paid plan.";
+        }
+        if (departureDate.isBefore(LocalDate.now())) {
+            return "Historical flight status is not available on the Aviationstack free plan.";
+        }
         JsonNode response = client.get()
                 .uri(uri -> uri.scheme("https").host("api.aviationstack.com").path("/v1/flights")
-                        .queryParam("access_key", accessKey).queryParam("flight_iata", flightNumber)
-                        .queryParam("flight_date", departureDate).build())
+                        .queryParam("access_key", accessKey).queryParam("flight_iata", flightNumber).build())
                 .retrieve().body(JsonNode.class);
         JsonNode flights = response == null ? null : response.path("data");
         if (flights == null || !flights.isArray() || flights.isEmpty()) {
