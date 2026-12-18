@@ -6,6 +6,8 @@ type AuthStatus = { authenticated: boolean; email?: string; name?: string }
 type EmailAccount = { id: string; provider: string; emailAddress: string; connectedAt: string }
 type EmailStatus = { connected: boolean; accounts?: EmailAccount[] }
 type ChatMessage = { id: number; role: 'user' | 'assistant'; content: string }
+type Trip = { id: string; name: string; primaryDestination: string; startDate: string | null; endDate: string | null }
+type Briefing = { content: string; status: string; briefingDate: string }
 
 const suggestions = ['What upcoming trips can you find in my email?', 'Look for my flight and hotel confirmations.', 'Help me prepare for my next trip.']
 
@@ -15,6 +17,10 @@ export default function App() {
   const [emailStatus, setEmailStatus] = useState<EmailStatus>({ connected: false })
   const [emailError, setEmailError] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [trips, setTrips] = useState<Trip[]>([])
+  const [briefing, setBriefing] = useState<Briefing | null>(null)
+  const [briefingBusy, setBriefingBusy] = useState(false)
+  const [briefingError, setBriefingError] = useState('')
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [chatError, setChatError] = useState('')
@@ -26,10 +32,13 @@ export default function App() {
       .then(r => r.ok ? r.json() : Promise.reject(new Error('Could not check sign-in status. Is the backend running?')))
       .then((data: AuthStatus) => {
         setAuth(data)
-        if (data.authenticated) fetch('/api/integrations/email/status')
+        if (data.authenticated) {
+          void loadDailyBriefing()
+          fetch('/api/integrations/email/status')
           .then(r => r.ok ? r.json() : { connected: false, accounts: [] })
           .then((status: EmailStatus) => setEmailStatus(status))
           .catch(() => setEmailStatus({ connected: false, accounts: [] }))
+        }
       })
       .catch(e => { setAuthError(e instanceof Error ? e.message : 'Could not check sign-in status'); setAuth({ authenticated: false }) })
 
@@ -42,6 +51,40 @@ export default function App() {
   }, [])
 
   useEffect(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), [messages, busy])
+
+  async function loadDailyBriefing() {
+    setBriefingError('')
+    try {
+      const response = await fetch('/api/trips')
+      if (!response.ok) throw new Error('Could not discover your trips yet.')
+      const data: Trip[] = await response.json()
+      setTrips(data)
+      const today = new Date().toISOString().slice(0, 10)
+      const relevant = data.filter(t => (!t.endDate || t.endDate >= today))
+        .sort((a, b) => Number(!!b.startDate && b.startDate <= today) - Number(!!a.startDate && a.startDate <= today)
+          || (a.startDate ?? '9999').localeCompare(b.startDate ?? '9999'))
+      if (!relevant.length) { setBriefing(null); return }
+      const latest = await fetch(`/api/trips/${relevant[0].id}/briefings/latest`)
+      setBriefing(latest.ok ? await latest.json() : null)
+    } catch (e) {
+      setBriefingError(e instanceof Error ? e.message : 'Could not load your daily briefing.')
+    }
+  }
+
+  async function refreshBriefing() {
+    const today = new Date().toISOString().slice(0, 10)
+    const trip = trips.filter(t => !t.endDate || t.endDate >= today)
+      .sort((a, b) => Number(!!b.startDate && b.startDate <= today) - Number(!!a.startDate && a.startDate <= today)
+        || (a.startDate ?? '9999').localeCompare(b.startDate ?? '9999'))[0]
+    if (!trip) { setBriefingError('No upcoming or active trip was found in your saved trips. Ask the assistant to search your Gmail for bookings.'); return }
+    setBriefingBusy(true); setBriefingError('')
+    try {
+      const response = await apiFetch(`/api/trips/${trip.id}/briefings/generate`, { method: 'POST' })
+      if (!response.ok) throw new Error('Could not generate the briefing.')
+      setBriefing(await response.json())
+    } catch (e) { setBriefingError(e instanceof Error ? e.message : 'Could not generate the briefing.') }
+    finally { setBriefingBusy(false) }
+  }
 
   async function connectEmail() {
     setEmailError('')
@@ -108,6 +151,17 @@ export default function App() {
         <button className="signout-button" onClick={logout}>Sign out</button>
       </div>
     </header>
+
+    <section className="briefing-panel" aria-label="Daily travel briefing">
+      <div className="briefing-heading"><div><p className="eyebrow">PROACTIVE GUIDANCE</p><h2>Your daily travel briefing</h2></div>
+        <button className="briefing-refresh" onClick={refreshBriefing} disabled={briefingBusy || trips.length === 0}>{briefingBusy ? 'Refreshing…' : 'Refresh briefing'}</button>
+      </div>
+      {briefing ? <><p className="briefing-date">Latest briefing · {briefing.briefingDate}</p><div className="briefing-content">{briefing.content}</div></>
+        : <div className="briefing-empty"><strong>{trips.length ? 'No briefing yet for your next trip.' : 'Your travel picture is coming together.'}</strong>
+          <p>{trips.length ? 'Refresh to generate a briefing for your active or next upcoming saved trip.' : 'Connect Gmail, then ask the assistant to find your bookings. As trip discovery evolves, this space will surface what needs your attention today.'}</p>
+        </div>}
+      {briefingError && <div className="error" role="alert">{briefingError}</div>}
+    </section>
 
     <section className="chat-layout">
       <div className="chat-heading"><div className="assistant-mark">✦</div><div>
