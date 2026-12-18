@@ -2,7 +2,7 @@ package com.example.travelcompanion.infrastructure.integration.maps;
 
 import com.example.travelcompanion.service.integration.DirectionsCapability;
 import com.example.travelcompanion.service.integration.PlacesCapability;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
