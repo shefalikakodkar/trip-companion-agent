@@ -13,9 +13,9 @@ public class AviationstackFlightStatusAdapter implements FlightStatusCapability 
     private final RestClient client;
     private final String accessKey;
 
-    public AviationstackFlightStatusAdapter(RestClient.Builder builder,
+    public AviationstackFlightStatusAdapter(
             @Value("${app.integrations.aviationstack.access-key:}") String accessKey) {
-        this.client = builder.build();
+        this.client = RestClient.create();
         this.accessKey = accessKey;
     }
 
