@@ -58,7 +58,7 @@ class BriefingServiceTest {
 
         BriefingService service = new BriefingService(repository, trips, reservations,
                 weather, flightStatus, places, directions);
-        BriefingResponse response = service.generatePlaceholder(tripId, departure);
+        BriefingResponse response = service.generate(tripId, departure);
 
         assertEquals("READY", response.status());
         assertTrue(response.content().contains("Sunny, high 19 C."));
