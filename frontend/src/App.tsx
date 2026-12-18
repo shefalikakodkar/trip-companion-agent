@@ -8,6 +8,24 @@ type EmailStatus = { connected: boolean; accounts?: EmailAccount[] }
 type ChatMessage = { id: number; role: 'user' | 'assistant'; content: string }
 type Trip = { id: string; name: string; primaryDestination: string; startDate: string | null; endDate: string | null }
 type Briefing = { content: string; status: string; briefingDate: string }
+type BriefingSection = { title: string; content: string }
+
+const briefingSectionTitles = ['WEATHER', 'FLIGHT STATUS', 'NEARBY PLACES', 'DIRECTIONS', 'RESERVATIONS']
+function getBriefingSections(content: string): { overview: string; sections: BriefingSection[] } {
+  const lines = content.split('\n')
+  const overview: string[] = []
+  const sections: BriefingSection[] = []
+  let current: BriefingSection | null = null
+  for (const line of lines) {
+    const title = line.trim()
+    if (briefingSectionTitles.includes(title)) {
+      current = { title, content: '' }
+      sections.push(current)
+    } else if (current) current.content += (current.content ? '\n' : '') + line
+    else overview.push(line)
+  }
+  return { overview: overview.join('\n').trim(), sections }
+}
 
 const suggestions = ['What upcoming trips can you find in my email?', 'Look for my flight and hotel confirmations.', 'Help me prepare for my next trip.']
 
@@ -65,7 +83,8 @@ export default function App() {
           || (a.startDate ?? '9999').localeCompare(b.startDate ?? '9999'))
       if (!relevant.length) { setBriefing(null); return }
       const latest = await fetch(`/api/trips/${relevant[0].id}/briefings/latest`)
-      setBriefing(latest.ok ? await latest.json() : null)
+      const latestBody = await latest.text()
+      setBriefing(latest.ok && latestBody.trim() ? JSON.parse(latestBody) as Briefing : null)
     } catch (e) {
       setBriefingError(e instanceof Error ? e.message : 'Could not load your daily briefing.')
     }
@@ -156,7 +175,14 @@ export default function App() {
       <div className="briefing-heading"><div><p className="eyebrow">PROACTIVE GUIDANCE</p><h2>Your daily travel briefing</h2></div>
         <button className="briefing-refresh" onClick={refreshBriefing} disabled={briefingBusy || trips.length === 0}>{briefingBusy ? 'Refreshing…' : 'Refresh briefing'}</button>
       </div>
-      {briefing ? <><p className="briefing-date">Latest briefing · {briefing.briefingDate}</p><div className="briefing-content">{briefing.content}</div></>
+      {briefing ? <><p className="briefing-date">Latest briefing · {briefing.briefingDate}</p>
+        {(() => { const parsed = getBriefingSections(briefing.content); return <>
+          {parsed.overview && <p className="briefing-overview">{parsed.overview}</p>}
+          <div className="briefing-cards">{parsed.sections.map(section => <article key={section.title} className={`briefing-card ${section.title === 'WEATHER' ? 'weather-card' : ''}`}>
+            <h3>{section.title === 'WEATHER' ? 'Weather' : section.title === 'FLIGHT STATUS' ? 'Flight status' : section.title === 'NEARBY PLACES' ? 'Nearby places' : section.title === 'DIRECTIONS' ? 'Directions' : 'Reservations'}</h3>
+            <p>{section.content.trim() || 'No information available yet.'}</p>
+          </article>)}</div>
+        </> })()}</>
         : <div className="briefing-empty"><strong>{trips.length ? 'No briefing yet for your next trip.' : 'Your travel picture is coming together.'}</strong>
           <p>{trips.length ? 'Refresh to generate a briefing for your active or next upcoming saved trip.' : 'Connect Gmail, then ask the assistant to find your bookings. As trip discovery evolves, this space will surface what needs your attention today.'}</p>
         </div>}
